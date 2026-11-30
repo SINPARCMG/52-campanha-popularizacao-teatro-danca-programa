@@ -120,18 +120,29 @@ const ORIGEM = (() => {
   const o = p.get('origem') || p.get('o') || p.get('utm_source') || '';
   try { if (o) sessionStorage.setItem('origem', o.slice(0, 60)); return o ? o.slice(0, 60) : (sessionStorage.getItem('origem') || ''); } catch { return o; }
 })();
+const SISTEMA = (() => { const u = navigator.userAgent || ''; return /iPhone|iPad|iPod/.test(u) ? 'iOS' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : /Linux|CrOS/.test(u) ? 'Linux' : 'Outro'; })();
 function track(evento, d = {}) {
   try {
     if (!CFG?.analyticsUrl || /^(localhost|127\.|\[::1\])/.test(location.hostname) || new URLSearchParams(location.search).has('hoje')) return;
     const s = d.espetaculo ? SHOWS.find(x => x.id === d.espetaculo) : null;
     const corpo = JSON.stringify({
       evento, sessao: SESSAO, origem: ORIGEM, espetaculo: d.espetaculo || '', titulo: s?.titulo || '', categoria: s?.cat || '',
-      local: d.local || '', extra: String(d.extra || '').slice(0, 120),
+      local: d.local || '', extra: String(d.extra || '').slice(0, 120), genero: s?.genero || '', sistema: SISTEMA, idioma: (navigator.language || '').slice(0, 10),
       referrer: document.referrer ? new URL(document.referrer).hostname : '', dispositivo: matchMedia('(max-width:700px)').matches ? 'celular' : 'computador',
     });
     fetch(CFG.analyticsUrl, { method: 'POST', mode: 'no-cors', body: corpo, keepalive: true });
   } catch { /* medir nunca pode quebrar o site */ }
 }
+
+/* tempo com a tela aberta: enviado quando a pessoa sai ou troca de aba */
+let ATIVO = 0, DESDE = document.visibilityState === 'visible' ? Date.now() : 0, ULTIMO = 0;
+function enviarTempo() {
+  if (DESDE) { ATIVO += Date.now() - DESDE; DESDE = 0; }
+  const seg = Math.round(ATIVO / 1000);
+  if (seg >= 3 && seg !== ULTIMO) { ULTIMO = seg; track('tempo', { extra: seg }); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') enviarTempo(); else DESDE = Date.now(); });
+addEventListener('pagehide', enviarTempo);
 
 /* ---------- carga ---------- */
 async function carregar() {
