@@ -11,6 +11,8 @@ const CATS = {
   'danca':           { nome: 'Dança' },
   'stand-up':        { nome: 'Stand-up' },
 };
+const ICO_ZAP = '<svg class="ico ico-zap" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16.04 3C9.4 3 4 8.4 4 15.02c0 2.12.56 4.19 1.62 6.01L4 28l7.1-1.86a12.03 12.03 0 0 0 4.94 1.06h.01C22.68 27.2 28 21.8 28 15.18 28 8.4 22.68 3 16.04 3zm0 21.95h-.01c-1.8 0-3.56-.48-5.1-1.4l-.37-.22-3.78.99 1.01-3.68-.24-.38a9.9 9.9 0 0 1-1.52-5.26c0-5.46 4.45-9.9 9.92-9.9 2.65 0 5.14 1.03 7.01 2.9a9.82 9.82 0 0 1 2.9 7c0 5.46-4.45 9.95-9.82 9.95zm5.43-7.43c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.88.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z"/></svg>';
+const ICO_TICKET = '<svg class="ico ico-ticket" viewBox="0 0 40 28" aria-hidden="true"><path d="M3.5 2h33a1.5 1.5 0 0 1 1.5 1.5v6a4.5 4.5 0 0 0 0 9v6a1.5 1.5 0 0 1-1.5 1.5h-33A1.5 1.5 0 0 1 2 24.5v-6a4.5 4.5 0 0 0 0-9v-6A1.5 1.5 0 0 1 3.5 2z" fill="#fff6d6" stroke="#2a0b35" stroke-width="1.6" stroke-linejoin="round"/><path transform="translate(13.38 5.50) scale(0.17)" fill="#2a0b35" fill-rule="evenodd" d="M0.3 25.4 L0.1 25.5 L0.0 25.8 L0.0 48.0 L0.1 48.4 L0.7 48.8 L0.8 49.1 L0.8 50.4 L0.7 50.7 L0.1 51.2 L0.0 51.5 L0.0 56.0 L0.4 57.0 L0.4 68.2 L0.8 69.2 L0.8 70.6 L1.2 71.6 L1.2 72.6 L1.5 73.3 L1.6 74.4 L2.3 76.1 L2.4 77.2 L3.1 78.5 L3.2 79.2 L3.9 80.4 L4.0 81.2 L5.3 83.7 L5.8 84.3 L6.5 85.6 L7.0 86.2 L8.0 88.0 L9.7 89.8 L10.0 90.4 L10.7 91.1 L11.3 91.4 L13.1 93.1 L13.7 93.3 L14.3 93.9 L21.5 97.5 L22.3 97.6 L23.5 98.3 L24.2 98.4 L25.9 99.1 L26.7 99.1 L27.7 99.5 L28.7 99.5 L29.7 99.9 L35.2 99.9 L35.4 99.7 L35.5 99.4 L35.5 98.1 L35.9 97.1 L35.9 91.4 L35.8 91.1 L35.4 90.9 L32.9 90.9 L31.9 90.5 L19.8 90.5 L19.4 90.3 L19.0 89.8 L18.8 88.7 L18.5 88.0 L18.5 84.7 L18.1 83.7 L18.1 79.9 L18.5 78.9 L18.5 76.7 L18.8 76.0 L19.0 75.3 L19.2 74.8 L19.4 73.7 L20.0 72.5 L20.2 71.7 L21.0 70.0 L21.9 69.0 L22.2 68.4 L23.1 67.5 L23.4 66.9 L25.5 64.7 L25.8 64.1 L26.5 63.3 L27.1 63.0 L28.9 61.3 L29.5 61.1 L30.5 60.1 L35.4 57.7 L36.0 57.6 L36.2 57.3 L36.3 45.5 L35.9 44.9 L35.4 44.7 L34.6 44.6 L33.7 44.1 L32.4 43.1 L31.7 42.2 L31.2 41.2 L31.2 40.4 L30.8 39.5 L31.2 38.6 L31.2 37.4 L31.7 36.4 L32.4 35.4 L33.7 34.5 L34.6 34.0 L35.6 33.9 L35.9 33.7 L36.2 33.3 L36.2 25.6 L36.1 25.4 L35.8 25.3ZM76.7 0.1 L42.8 0.0 L42.5 0.1 L42.4 0.3 L42.4 9.2 L42.5 9.4 L43.0 9.7 L44.1 9.8 L44.6 10.0 L46.0 11.1 L47.0 12.5 L47.0 13.3 L47.4 14.2 L47.1 14.8 L47.0 15.5 L46.5 16.5 L45.7 17.3 L45.1 17.5 L44.3 18.1 L42.9 18.2 L42.2 18.6 L41.9 19.1 L41.9 30.2 L42.0 30.6 L42.4 30.8 L63.3 30.8 L63.6 31.0 L64.0 31.5 L64.1 32.5 L64.4 33.3 L64.4 38.2 L64.0 39.2 L64.0 40.6 L63.6 41.6 L63.6 42.6 L63.3 43.3 L63.2 44.1 L62.9 44.9 L62.8 46.0 L62.5 46.4 L62.4 47.2 L62.1 47.6 L62.0 48.4 L61.7 48.8 L61.6 49.5 L61.3 50.0 L60.8 51.9 L58.4 56.8 L57.4 57.8 L57.2 58.4 L54.8 60.7 L54.2 61.0 L52.8 62.3 L48.7 64.4 L48.0 64.5 L46.4 65.2 L45.3 65.3 L44.5 65.6 L42.5 65.7 L41.6 66.2 L41.5 66.5 L41.5 72.2 L41.9 73.2 L41.9 74.1 L42.0 74.4 L42.2 74.6 L47.3 74.6 L48.3 74.2 L49.3 74.2 L50.0 73.9 L50.9 73.8 L51.6 73.5 L52.4 73.5 L53.2 73.1 L54.3 73.0 L55.5 72.3 L56.3 72.2 L56.7 71.9 L58.6 71.4 L65.1 68.2 L65.7 67.7 L66.3 67.4 L70.2 63.5 L70.4 62.9 L71.3 61.9 L73.2 58.2 L73.7 57.6 L74.2 56.7 L74.3 55.9 L74.6 55.5 L75.1 53.6 L75.8 52.3 L75.8 51.4 L76.2 50.7 L76.2 49.9 L76.5 49.1 L76.6 48.3 L77.0 47.3 L77.0 46.3 L77.4 45.3 L77.4 43.5 L77.8 42.6 L77.8 9.6 L77.4 8.6 L77.4 1.3 L77.1 0.5Z"/></svg>';
 const DIA_CURTO = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const DIA_LONGO = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -218,7 +220,7 @@ function botaoComprar(s, classe = 'btn primario', local = 'card') {
   const gratis = precoTxt(s) === 'Gratuito';
   if (gratis && !s.link_ingresso) return `<button class="${classe}" data-detalhe="${esc(s.id)}">Entrada gratuita · detalhes</button>`;
   const url = s.link_ingresso || CFG.lojaUrl;
-  return `<a class="${classe}" href="${esc(url)}" target="_blank" rel="noopener" data-track="comprar" data-id="${esc(s.id)}" data-local="${local}">🎟 Comprar ingresso</a>`;
+  return `<a class="${classe}" href="${esc(url)}" target="_blank" rel="noopener" data-track="comprar" data-id="${esc(s.id)}" data-local="${local}">${ICO_TICKET}Comprar ingresso</a>`;
 }
 
 /* ---------- vídeos e links ---------- */
@@ -297,7 +299,7 @@ function cardHtml(s) {
         <button class="btn" data-detalhe="${esc(s.id)}">Detalhes</button>
         ${t ? `<button class="btn" data-onde="${esc(t.id)}">Como chegar</button>` : ''}
         ${listaVideos(s).length ? `<button class="btn" data-detalhe="${esc(s.id)}" data-sec="sec-videos">▶ Vídeos</button>` : ''}
-        <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" aria-label="Compartilhar no WhatsApp" data-track="whatsapp" data-id="${esc(s.id)}" data-local="card">Compartilhar</a>
+        <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" aria-label="Compartilhar no WhatsApp" data-track="whatsapp" data-id="${esc(s.id)}" data-local="card">${ICO_ZAP}Compartilhar</a>
       </div>
     </div>
   </article>`;
@@ -427,7 +429,7 @@ function renderIngressos() {
   $('#lista').innerHTML = `
     <div class="bloco"><h2>Ingressos: ${reais(CFG.precoPadrao)}</h2>
       <p>(Valor promocional nos Postos Sinparc, no app e na internet.)</p>
-      <p><a class="btn primario" href="${esc(CFG.lojaUrl)}" target="_blank" rel="noopener">🎟 Comprar on-line</a></p></div>
+      <p><a class="btn primario" href="${esc(CFG.lojaUrl)}" target="_blank" rel="noopener">${ICO_TICKET}Comprar on-line</a></p></div>
     <div class="bloco"><h2>Bom saber</h2><ul>${(CFG.regras || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
     <div class="bloco"><h2>Dúvidas</h2>
       <p>${c.telefone ? `☎ ${esc(c.telefone)}<br>` : ''}${c.whatsapp ? `WhatsApp ${esc(c.whatsapp)}<br>` : ''}${c.horario ? `<span class="meta">${esc(c.horario)}</span><br>` : ''}${c.instagram ? `Instagram ${esc(c.instagram)}` : ''}</p></div>`;
@@ -501,7 +503,7 @@ function abrirDetalhe(id, secao) {
       <div class="meta">${[['Gênero', s.genero], ['Classificação', s.classificacao], ['Duração', s.duracao], ['Na Campanha', s.estreia ? 'Estreante' : 'Reapresentação']].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ')}</div>
       <div class="meta">Produção: ${esc(s.produtor || '—')}</div>
       <div class="acoes">${botaoComprar(s, 'btn primario', 'topo')}
-        <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" data-track="whatsapp" data-id="${esc(s.id)}" data-local="topo">Compartilhar no WhatsApp</a></div>
+        <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" data-track="whatsapp" data-id="${esc(s.id)}" data-local="topo">${ICO_ZAP}Compartilhar no WhatsApp</a></div>
       ${s.criancas ? '<p class="meta">Todas as crianças pagam ingresso.</p>' : ''}
       ${s.sinopse ? `<h3>Sinopse</h3><p>${esc(s.sinopse)}</p>` : ''}
       ${vids.length || extras.length ? `<h3 id="sec-videos">Vídeos e links</h3><div class="videos">${vids.join('')}</div>${extras.length ? `<div class="acoes">${extras.join('')}</div>` : ''}` : ''}
@@ -513,7 +515,7 @@ function abrirDetalhe(id, secao) {
       <div class="acoes">${botaoComprar(s, 'btn primario', 'preco')}</div>
       ${s.t ? `<h3>Onde${s.sala ? ` · ${esc(s.sala)}` : ''}</h3>${enderecoBox(s.t, s.id)}` : ''}
       <div class="acoes" style="margin-top:18px">${botaoComprar(s, 'btn primario', 'fim')}
-        <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" data-track="whatsapp" data-id="${esc(s.id)}" data-local="fim">Compartilhar no WhatsApp</a>
+        <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" data-track="whatsapp" data-id="${esc(s.id)}" data-local="fim">${ICO_ZAP}Compartilhar no WhatsApp</a>
         <button class="btn" data-copiarlink="${esc(s.id)}">Copiar link</button></div>
     </div>`, s.id);
   if (secao) setTimeout(() => $('#' + secao)?.scrollIntoView({ block: 'start' }), 60);
