@@ -173,12 +173,25 @@ async function carregar() {
       estreia: sim(r.estreia), libras: sim(r.libras), ad: sim(r.audiodescricao),
       criancas: sim(r.criancas_pagam), esgotado: sim(r.esgotado),
     };
-    s.busca = norm([s.titulo, s.produtor, s.genero, t?.nome, t?.bairro, s.sala, s.sinopse, s.ficha, CATS[s.cat].nome].join(' '));
+    s.nomeBusca = ` ${limpa(s.titulo)} `; // a busca olha somente o título
     return s;
   });
 }
 
 /* ---------- filtros ---------- */
+const limpa = x => norm(x).replace(/[^a-z0-9]+/g, ' ').trim();
+// A busca considera somente o título do espetáculo, pelo começo das palavras.
+// Se o que foi digitado aparece em sequência em algum título, mostra só esses.
+let buscaFeita = null, achados = null;
+function buscar(q) {
+  if (q === buscaFeita) return achados;
+  const n = limpa(q), palavras = n.split(' ');
+  let r = SHOWS.filter(s => s.nomeBusca.includes(' ' + n));
+  if (!r.length) r = SHOWS.filter(s => palavras.every(w => s.nomeBusca.includes(' ' + w)));
+  buscaFeita = q; achados = new Set(r);
+  return achados;
+}
+const porTitulo = (a, b) => limpa(a.titulo).localeCompare(limpa(b.titulo), 'pt'); // ignora reticências etc.
 const temDia = (s, dia) => s.sessoes.some(x => x.d === dia);
 function passa(s, ignorarDia) {
   if (S.cat !== 'todos' && s.cat !== S.cat) return false;
@@ -187,7 +200,7 @@ function passa(s, ignorarDia) {
   if (S.tipo === 'estreia' && !s.estreia) return false;
   if (S.tipo === 'reapresentacao' && s.estreia) return false;
   if (S.acess && !(s.libras || s.ad)) return false;
-  if (S.q && !norm(S.q).split(/\s+/).every(w => s.busca.includes(w))) return false;
+  if (limpa(S.q) && !buscar(S.q).has(s)) return false;
   if (!ignorarDia && S.dia && !temDia(s, S.dia)) return false;
   return true;
 }
@@ -259,7 +272,7 @@ function msgWhats(s) {
   const datas = (prox.length ? prox : s.sessoes.slice(0, 3)).map(x => `${rotuloCurto(x.d)} às ${horaFmt(x.h)}`).join(' · ');
   return [
     'Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭',
-    'Bora a gente ir? Acho que você vai gostar!',
+    'Vamos juntos? Acho que você vai gostar!',
     '',
     `*${s.titulo}*`,
     s.t ? `📍 ${s.t.nome}${s.sala ? ' (' + s.sala + ')' : ''}` : '',
@@ -287,8 +300,9 @@ function horasCard(s) {
 function cardHtml(s) {
   const t = s.t;
   return `<article class="card" data-card="${esc(s.id)}" tabindex="0" style="--cat:var(--c-${s.cat})">
-    <div class="foto">${foto(s)}<div class="selos">${selos(s)}</div></div>
+    <div class="foto${s.foto ? ' inteira' : ''}">${foto(s)}</div>
     <div class="corpo">
+      <div class="selos">${selos(s)}</div>
       <h3 class="titulo">${esc(s.titulo)}</h3>
       <div class="meta">${[s.genero, s.classificacao, s.duracao].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="local">📍 ${t ? esc(t.nome) : 'Local a confirmar'}${s.sala ? ` <span class="meta">(${esc(s.sala)})</span>` : ''}</div>
@@ -368,8 +382,8 @@ function renderLista() {
   let lista = SHOWS.filter(s => passa(s, false));
   if (S.dia) {
     const primeira = s => s.sessoes.find(x => x.d === S.dia).h;
-    lista.sort((a, b) => primeira(a).localeCompare(primeira(b)) || a.titulo.localeCompare(b.titulo, 'pt'));
-  } else lista.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt'));
+    lista.sort((a, b) => primeira(a).localeCompare(primeira(b)) || porTitulo(a, b));
+  } else lista.sort(porTitulo);
 
   renderResumo();
 
@@ -432,7 +446,7 @@ function renderIngressos() {
       <p><a class="btn primario" href="${esc(CFG.lojaUrl)}" target="_blank" rel="noopener">${ICO_TICKET}Comprar on-line</a></p></div>
     <div class="bloco"><h2>Bom saber</h2><ul>${(CFG.regras || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
     <div class="bloco"><h2>Dúvidas</h2>
-      <p>${c.telefone ? `☎ ${esc(c.telefone)}<br>` : ''}${c.whatsapp ? `WhatsApp ${esc(c.whatsapp)}<br>` : ''}${c.horario ? `<span class="meta">${esc(c.horario)}</span><br>` : ''}${c.instagram ? `Instagram ${esc(c.instagram)}` : ''}</p></div>`;
+      <p>${c.email ? `E-mail: <a href="mailto:${esc(c.email)}">${esc(c.email)}</a><br>` : ''}${c.instagram ? `Instagram: <a href="https://www.instagram.com/${esc(c.instagram.replace(/^@/, ''))}/" target="_blank" rel="noopener">${esc(c.instagram)}</a>` : ''}</p></div>`;
 }
 
 function render() {
@@ -440,7 +454,7 @@ function render() {
   const filtrosShow = S.view === 'espetaculos';
   $('#cats').hidden = $('#tipos').hidden = $('#generos').hidden = $('#dias-wrap').hidden = $('#mais').hidden = !filtrosShow;
   $('#filtros').hidden = S.view === 'ingressos';
-  $('#busca').placeholder = filtrosShow ? 'Buscar espetáculo, teatro, ator, gênero…' : 'Buscar teatro ou bairro…';
+  $('#busca').placeholder = filtrosShow ? 'Buscar pelo nome do espetáculo…' : 'Buscar teatro ou bairro…';
   if (filtrosShow) { renderCats(); renderTipos(); renderGeneros(); renderDias(); renderLista(); }
   else if (S.view === 'teatros') renderTeatros();
   else renderIngressos();
@@ -496,7 +510,7 @@ function abrirDetalhe(id, secao) {
   const extras = [s.instagram && `<a class="btn" href="https://www.instagram.com/${esc(s.instagram.replace(/^@/, ''))}/" target="_blank" rel="noopener">📷 ${esc(s.instagram)}</a>`,
     s.site && `<a class="btn" href="${/^https?:/.test(s.site) ? esc(s.site) : 'https://' + esc(s.site)}" target="_blank" rel="noopener">🔗 ${esc(s.site.replace(/^https?:\/\//, ''))}</a>`].filter(Boolean);
   abrirDlg(`
-    <div class="dlg-foto" style="--cat:var(--c-${s.cat})">${s.foto ? `<img src="${esc(s.foto)}" alt=""${s.foto_pos ? ` style="object-position:${esc(s.foto_pos)}"` : ''}>` : ''}</div>
+    <div class="dlg-foto${s.foto ? ' inteira' : ''}" style="--cat:var(--c-${s.cat})">${s.foto ? `<img src="${esc(s.foto)}" alt=""${s.foto_pos ? ` style="object-position:${esc(s.foto_pos)}"` : ''}>` : ''}</div>
     <div class="dlg-corpo" style="--cat:var(--c-${s.cat})">
       <div class="selos" style="position:static">${selos(s)}</div>
       <h2 id="dlg-titulo">${esc(s.titulo)}</h2>
