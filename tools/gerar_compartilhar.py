@@ -26,7 +26,7 @@ saida = os.path.join(RAIZ, 'e'); os.makedirs(os.path.join(saida, 'img'), exist_o
 
 
 # foto trocada ganha número novo, para o WhatsApp não mostrar a antiga
-VERSAO = {i: 3 for i in ('tangos-e-boleros', 'desempregados-uma-comedia-que-da-trabalho', 'dona-doida', 'a-alma-boa-de-setsuan')}
+VERSAO = {i: 3 for i in ('tangos-e-boleros', 'desempregados-uma-comedia-que-da-trabalho', 'dona-doida', 'a-alma-boa-de-setsuan', 'cinderela')}
 
 
 def imagem(s):
