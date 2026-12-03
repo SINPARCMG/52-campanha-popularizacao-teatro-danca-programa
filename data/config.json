@@ -10,10 +10,8 @@
   "csvEspetaculos": "data/espetaculos.csv",
   "csvTeatros": "data/teatros.csv",
   "contato": {
-    "telefone": "(31) 3166-6223",
-    "whatsapp": "(31) 97201-2169",
-    "horario": "Seg a Sáb: 10h às 19h · Dom: 10h às 18h",
-    "instagram": "@sinparcmg"
+    "email": "atendimento@vaaoteatromg.com.br",
+    "instagram": "@campanhateatroedanca"
   },
   "postos": [
     {
