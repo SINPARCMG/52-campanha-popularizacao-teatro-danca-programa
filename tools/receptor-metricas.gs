@@ -1,9 +1,16 @@
-// Receptor das métricas da Campanha de Popularização Teatro & Dança.
-// Recebe um evento por vez do site e grava uma linha na aba "eventos".
+// Receptor das métricas da Campanha de Popularização Teatro & Dança  (versão 3)
+// - doPost: o site manda um evento por vez e vira uma linha na aba "eventos".
+// - doGet : o painel (com login) lê os dados usando a chave abaixo. Sem a chave, só responde "receptor ativo".
 // Não guarda nome, e-mail, IP ou qualquer dado pessoal.
 
+var CHAVE = ''; // cole entre as aspas a chave do arquivo .sheet_token. Não divulgue.
 var ABA = 'eventos';
-var CABECALHO = ['data_hora', 'sessao', 'origem', 'evento', 'espetaculo', 'titulo', 'categoria', 'local', 'extra', 'referrer', 'dispositivo'];
+var CABECALHO = ['data_hora', 'sessao', 'origem', 'evento', 'espetaculo', 'titulo', 'categoria', 'local', 'extra', 'referrer', 'dispositivo', 'genero', 'sistema', 'idioma'];
+
+function garantirCabecalho(sh) {
+  if (sh.getLastRow() === 0) sh.appendRow(CABECALHO);
+  else if (sh.getLastColumn() < CABECALHO.length) sh.getRange(1, 1, 1, CABECALHO.length).setValues([CABECALHO]);
+}
 
 // Proteção do receptor: o endereço é público, então tudo o que chega é conferido.
 // Só estes eventos são aceitos (os mesmos que o app.js envia).
@@ -57,11 +64,12 @@ function doPost(e) {
       if (dentroDoLimite(d.sessao)) {
         var ss = SpreadsheetApp.getActiveSpreadsheet();
         var sh = ss.getSheetByName(ABA) || ss.insertSheet(ABA);
-        if (sh.getLastRow() === 0) sh.appendRow(CABECALHO);
+        garantirCabecalho(sh);
         if (sh.getLastRow() <= MAX_LINHAS) {
           sh.appendRow([new Date()].concat([
             d.sessao, d.origem, d.evento, d.espetaculo, d.titulo,
-            d.categoria, d.local, d.extra, d.referrer, d.dispositivo
+            d.categoria, d.local, d.extra, d.referrer, d.dispositivo,
+            d.genero, d.sistema, d.idioma
           ].map(limpaTexto)));
         }
       }
@@ -74,7 +82,20 @@ function doPost(e) {
   return ContentService.createTextOutput('ok');
 }
 
-function doGet() {
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.acao === 'dados' && CHAVE.length >= 20 && p.chave === CHAVE) {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ABA);
+    var saida = { cols: CABECALHO, rows: [] };
+    if (sh && sh.getLastRow() > 1) {
+      var v = sh.getRange(2, 1, sh.getLastRow() - 1, CABECALHO.length).getValues();
+      saida.rows = v.map(function (r) {
+        r[0] = r[0] instanceof Date ? Utilities.formatDate(r[0], 'America/Sao_Paulo', "yyyy-MM-dd'T'HH:mm:ss") : String(r[0]);
+        return r;
+      });
+    }
+    return ContentService.createTextOutput(JSON.stringify(saida)).setMimeType(ContentService.MimeType.JSON);
+  }
   return ContentService.createTextOutput('receptor ativo');
 }
 
@@ -83,7 +104,7 @@ function configurar() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.setSpreadsheetLocale('en_US'); // as fórmulas abaixo estão em inglês
   var ev = ss.getSheetByName(ABA) || ss.insertSheet(ABA);
-  if (ev.getLastRow() === 0) ev.appendRow(CABECALHO);
+  if (ev.getLastRow() === 0) garantirCabecalho(ev);
   ev.setFrozenRows(1);
 
   // Resumo por espetáculo
