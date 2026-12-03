@@ -141,7 +141,7 @@ for r in ler_csv(os.path.join(RAIZ, 'data/espetaculos.csv')):
     r['t'] = TEATROS.get(r.get('teatro'))
     r['sess'] = parse_sessoes(r.get('sessoes'))
     SHOWS.append(r)
-SHOWS.sort(key=lambda s: (list(CATS).index(s['cat']), norm(s['titulo'])))
+SHOWS.sort(key=lambda s: (list(CATS).index(s['cat']), re.sub(r'[^a-z0-9]+', ' ', norm(s['titulo'])).strip()))
 sim = lambda v: str(v or '').strip().lower() in ('sim', 's', '1', 'x', 'true')
 ini = dt.date.fromisoformat(CFG['inicio']); fim = dt.date.fromisoformat(CFG['fim'])
 PERIODO = f'{ini.day} {MES[ini.month - 1].upper()} A {fim.day} {MES[fim.month - 1].upper()} {fim.year}'
@@ -418,7 +418,8 @@ pags.append(pagina(
     f'<p>(Valor promocional nos Postos Sinparc, no app e na internet.)</p>'
     f'<a class="btn c" style="display:flex;margin-bottom:34px" href="{e(LOJA)}">🎟 COMPRAR ON-LINE</a>'
     f'<div class="lab">Bom saber</div><ul class="lista" style="font-size:27px">{regras}</ul>'
-    f'<p style="margin-top:20px;font-size:27px">☎ {e(ct.get("telefone", ""))} · WhatsApp {e(ct.get("whatsapp", ""))}<br>{e(ct.get("horario", ""))}</p></div>'
+    f'<div class="lab" style="margin-top:24px">Dúvidas</div><p style="font-size:30px">E-mail: <a href="mailto:{e(ct.get("email", ""))}">{e(ct.get("email", ""))}</a><br>'
+    f'Instagram: <a href="https://www.instagram.com/{e(ct.get("instagram", "").lstrip("@"))}/">{e(ct.get("instagram", ""))}</a></p></div>'
     f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>').replace('<section class="pg ', '<section id="ingressos" class="pg ', 1))
 
 # teatros

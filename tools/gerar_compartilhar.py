@@ -21,6 +21,10 @@ shows = list(csv.DictReader(open(os.path.join(RAIZ, 'data/espetaculos.csv'), enc
 saida = os.path.join(RAIZ, 'e'); os.makedirs(os.path.join(saida, 'img'), exist_ok=True)
 
 
+# foto trocada ganha número novo, para o WhatsApp não mostrar a antiga
+VERSAO = {i: 3 for i in ('tangos-e-boleros', 'desempregados-uma-comedia-que-da-trabalho', 'dona-doida', 'a-alma-boa-de-setsuan')}
+
+
 def imagem(s):
     """Foto inteira, na proporção original, para a prévia do link; sem foto, usa a arte da capa.
     Devolve (url, largura, altura)."""
@@ -39,7 +43,7 @@ def imagem(s):
         im.save(destino, quality=q, optimize=True, progressive=True)
         if os.path.getsize(destino) < 280_000:
             break
-    return f"{SITE}e/img/{s['id']}.jpg?v=2", im.width, im.height
+    return f"{SITE}e/img/{s['id']}.jpg?v={VERSAO.get(s["id"], 2)}", im.width, im.height
 
 
 for s in shows:
