@@ -313,6 +313,49 @@ function msgWhats(s) {
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 const linkWhats = s => `https://wa.me/?text=${encodeURIComponent(msgWhats(s))}`;
+/* ---------- convite para o programa inteiro ---------- */
+// o mesmo texto está em tools/gerar_pdf.py: ao mudar um, mude o outro
+const CAPA_CONVITE = 'assets/capa-convite.jpg?v=1';
+function msgPrograma() {
+  const n = c => SHOWS.filter(s => s.cat === c).length;
+  const mes = d => d.toLocaleDateString('pt-BR', { month: 'long' });
+  const di = dt(CFG.inicio), df = dt(CFG.fim);
+  const periodo = `${di.getDate()}${mes(di) === mes(df) ? '' : ' de ' + mes(di)} a ${df.getDate()} de ${mes(df)} de ${df.getFullYear()}`;
+  return [
+    `🎭 *${CFG.edicao} ${CFG.titulo}*`,
+    '✨ *Venha viver esse encontro!*',
+    `📍 BH · ${periodo}`,
+    '',
+    `*${SHOWS.length} espetáculos*: ${n('teatro-adulto')} adultos, ${n('teatro-infantil')} infantis e ${n('danca')} de dança.`,
+    `🎟 *${reais(CFG.precoPadrao)}* nos Postos Sinparc, app e internet.`,
+    '',
+    '👉 Eu acho que você vai gostar, e a gente bem que podia ir juntos em algum desses espetáculos!',
+    CFG.siteUrl,
+    '',
+    '📲 *Compartilhe com os amigos!* 💜',
+  ].join('\n');
+}
+// no celular manda a própria capa, inteira, com o texto de legenda; sem esse recurso, segue o link do WhatsApp (só texto)
+function iniciarConvite() {
+  const btn = $('#btn-programa');
+  if (!btn || HOJE > CFG.fim) return; // campanha encerrada: sem convite
+  const texto = msgPrograma();
+  btn.href = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+  btn.innerHTML = `${ICO_ZAP}Compartilhar o programa`;
+  btn.hidden = false;
+  if (!navigator.canShare || !matchMedia('(pointer: coarse)').matches) return;
+  let capa = null;
+  // a capa é baixada antes do toque: o celular só deixa compartilhar logo depois dele
+  setTimeout(() => fetch(CAPA_CONVITE).then(r => r.ok ? r.blob() : null).then(b => {
+    const f = b && new File([b], 'campanha-teatro-e-danca.jpg', { type: 'image/jpeg' });
+    if (f && navigator.canShare({ files: [f] })) capa = f;
+  }).catch(() => {}), 1200);
+  btn.addEventListener('click', e => {
+    if (!capa) return;
+    e.preventDefault();
+    navigator.share({ files: [capa], text: texto }).catch(err => { if (err.name !== 'AbortError') location.href = btn.href; });
+  });
+}
 function horasCard(s) {
   if (S.dia) {
     const hs = s.sessoes.filter(x => x.d === S.dia).map(x => `<span class="hora destaque">${horaFmt(x.h)}</span>`);
@@ -740,6 +783,7 @@ async function iniciar() {
       : `${di.getDate()} <b>${MESES_L[di.getMonth()]}</b> a ${df.getDate()} <b>${MESES_L[df.getMonth()]}</b> · Belo Horizonte`;
     $('#rodape').innerHTML = `${esc(CFG.edicao)} ${esc(CFG.titulo)}<br>Os valores promocionais são praticados somente nos postos de venda, no app e na internet.`;
     renderSelects(); ligar(); render();
+    iniciarConvite();
     iniciarPatrocinio();
     track('visita', { extra: showId ? 'link-espetaculo' : '' });
     if (showId) abrirDetalhe(showId, '', true);

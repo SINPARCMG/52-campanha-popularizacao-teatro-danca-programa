@@ -40,6 +40,8 @@ code { background: rgba(255,255,255,.12); padding: 1px 5px; border-radius: 4px; 
 .hero-datas { font-family: 'Avenir Next Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif; font-size: 1.9rem; font-weight: 800; letter-spacing: .03em; margin: 6px 16px 0; color: #fff; text-transform: uppercase; }
 .hero-datas b { color: var(--latao); font-weight: 800; }
 .hero-sub { margin: 4px 16px 0; color: var(--suave); font-size: .9rem; }
+.btn-programa { margin: 14px 16px 0; padding: 13px 24px; border-radius: 30px; font-size: 1.05rem; font-weight: 800; text-decoration: none; }
+.btn-programa[hidden] { display: none; }
 
 .topbar { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; padding: 8px 16px; background: rgba(36,10,48,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--linha); justify-content: center; }
 .tab { flex: 1; max-width: 200px; padding: 10px 12px; border-radius: 999px; border: 1px solid var(--linha); background: transparent; cursor: pointer; font-weight: 600; }
