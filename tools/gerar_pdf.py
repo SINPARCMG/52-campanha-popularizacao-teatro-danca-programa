@@ -106,10 +106,11 @@ def foto_src(p):
         return ''
     try:  # cópia menor só para o PDF (as fotos do site são em alta)
         from PIL import Image
-        d = os.path.join(tempfile.gettempdir(), 'fotos-pdf'); os.makedirs(d, exist_ok=True)
+        larg, q = int(os.environ.get('PDF_LARG', '720')), int(os.environ.get('PDF_Q', '58'))
+        d = os.path.join(tempfile.gettempdir(), f'fotos-pdf-{larg}-{q}'); os.makedirs(d, exist_ok=True)
         g = os.path.join(d, os.path.basename(f))
         if not os.path.exists(g) or os.path.getmtime(g) < os.path.getmtime(f):
-            im = Image.open(f).convert('RGB'); im.thumbnail((720, 720)); im.save(g, quality=58, optimize=True, progressive=True)
+            im = Image.open(f).convert('RGB'); im.thumbnail((larg, larg * 3)); im.save(g, quality=q, optimize=True, progressive=True)
         f = g
     except ImportError:
         pass
@@ -147,9 +148,6 @@ PERIODO = f'{ini.day} {MES[ini.month - 1].upper()} A {fim.day} {MES[fim.month - 
 SITE = CFG.get('siteUrl', 'https://samubhz.github.io/campanha-popularizacao-2027/')
 LOJA = CFG.get('lojaUrl', 'https://www.vaaoteatromg.com.br')
 HOJE = dt.date.today().strftime('%d/%m/%Y')
-FORCAR = set(filter(None, os.environ.get('FORCAR_FICHA', '').split(',')))
-APERTAR = set(filter(None, os.environ.get('APERTAR', '').split(',')))
-APERTAR2 = set(filter(None, os.environ.get('APERTAR2', '').split(',')))  # segundo nível, se ainda não couber
 
 CAPA = 'file://' + urllib.parse.quote(os.path.join(RAIZ, 'assets/capa-pdf.jpg'))
 SINPARC = 'file://' + urllib.parse.quote(os.path.join(RAIZ, 'assets/logo-sinparc.png'))
@@ -166,10 +164,13 @@ a { color: inherit; text-decoration: none }
 .topo { color: var(--t, #fff); height: 110px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 44px; background: var(--c) }
 .topo .cat { font-size: 40px; text-transform: uppercase; font-weight: 800; letter-spacing: .08em }
 .menu { display: inline-block; padding: 14px 30px; border-radius: 40px; background: rgba(0,0,0,.35); color: #fff; font-size: 30px; font-weight: 700 }
-.foto { height: 430px; flex: none; position: relative; background: linear-gradient(135deg, var(--c), #240a30 120%); display: flex; align-items: center; justify-content: center }
-.foto img { width: 100%; height: 100%; object-fit: cover }
+.pg.alta { height: auto; min-height: 1920px }
+.pg.alta .corpo { min-height: auto; padding-bottom: 24px }
+.foto { flex: none; position: relative; background: linear-gradient(135deg, var(--c), #240a30 120%); display: flex; align-items: center; justify-content: center }
+.foto img { display: block; width: 100%; height: auto }
+.foto.vazia { height: 430px }
 .foto .ini { font-size: 220px; opacity: .3; font-weight: 800 }
-.selos { position: absolute; left: 28px; bottom: 22px; display: flex; gap: 12px }
+.selos { display: flex; gap: 12px; margin-bottom: 18px }
 .selo { background: rgba(0,0,0,.78); color: #fff; font-size: 26px; font-weight: 700; padding: 8px 20px; border-radius: 30px }
 .selo.e { background: #f3cf5e; color: #36124b }
 .corpo { padding: 26px 48px 0; flex: 1; display: flex; flex-direction: column; min-height: 0 }
@@ -263,8 +264,15 @@ def pagina_show(i, s, prev, nxt):
     nome, cor = CATS[s['cat']]
     t = s['t']
     f = foto_src(s.get('foto'))
-    pos = s.get('foto_pos_pdf') or ''
-    img = f'<img src="{e(f)}"{f' style="object-position:{e(pos)}"' if pos else ""}>' if f else f'<span class="ini cond">{e(s["titulo"][:1])}</span>'
+    if f:
+        medida = ''
+        if f.startswith('file://'):
+            from PIL import Image
+            w, h = Image.open(urllib.parse.unquote(f[7:])).size
+            medida = f' width="{w}" height="{h}"'
+        img = f'<div class="foto"><img src="{e(f)}"{medida}></div>'
+    else:
+        img = f'<div class="foto vazia"><span class="ini cond">{e(s["titulo"][:1])}</span></div>'
     selos = ''.join([
         '<span class="selo e">Estreante</span>' if sim(s.get('estreia')) else '',
         '<span class="selo">Libras</span>' if sim(s.get('libras')) else '',
@@ -282,13 +290,13 @@ def pagina_show(i, s, prev, nxt):
                ('' if gratis and not s.get('link_ingresso') else f'<a class="btn c" href="{e(link)}">🎟 COMPRAR INGRESSO</a>'))
     if gratis and not s.get('link_ingresso') and not esg:
         comprar = '<span class="btn c">ENTRADA GRATUITA</span>'
-    msg = (f"Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭\nBora a gente ir? Acho que você vai gostar!\n\n*{s['titulo']}*\n"
+    msg = (f"Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭\nVamos juntos? Acho que você vai gostar!\n\n*{s['titulo']}*\n"
            + (f"📍 {t['nome']}\n" if t else '') + f"\n{SITE}e/{s['id']}.html")
     whats = f'<a class="btn w" href="https://wa.me/?text={urllib.parse.quote(msg)}">Compartilhar</a>'
 
     # sessões
     sess = s['sess']
-    cap = 8 if s['id'] in APERTAR else 24
+    cap = 24
     chips = ''.join(f'<span class="chip">{rotulo_curto(d)} · <b>{hfmt(h)}</b></span>' for d, h in sess[:cap])
     if len(sess) > cap:
         chips += f'<span class="chip">+{len(sess) - cap} no site</span>'
@@ -306,7 +314,7 @@ def pagina_show(i, s, prev, nxt):
     # links / vídeos
     vids = videos(s)
     links = []
-    for rot, url in vids[:(2 if s['id'] in APERTAR else 4)]:
+    for rot, url in vids[:4]:
         yt = re.search(r'youtu', url)
         ig = re.search(r'instagram', url)
         nome_l = rot or ('Vídeo' if yt else 'Instagram' if ig else 'Link')
@@ -324,21 +332,20 @@ def pagina_show(i, s, prev, nxt):
     fic = ficha_html(s.get('ficha'))
     fic_txt = re.sub('<[^>]+>', '', fic)
     sid = f'show-{s["id"]}'
-    max_sin = 210 if s['id'] in APERTAR2 else 300 if s['id'] in APERTAR else 400
-    fs_sin = tam(sin, 36, 21 if s['id'] in APERTAR2 else 24, 952, max_sin, 1.34)
+    fs_sin = tam(sin, 36, 24, 952, 400, 1.34)
     corpo_sin = f'<div class="sec"><div class="lab">Sinopse</div><div class="txt" style="--fs:{fs_sin}px">{e(sin)}</div></div>' if sin else ''
     botao_ficha = f'<a class="btn p fichabtn" href="#{sid}-ficha">📋 Ficha técnica ›</a>' if fic else ''
 
     pg1 = pagina(
-        f'{topo(nome)}<div class="foto"{" style=\"height:270px\"" if s["id"] in APERTAR2 else " style=\"height:340px\"" if s["id"] in APERTAR else ""}>{img}<div class="selos">{selos}</div></div>'
-        f'<div class="corpo"><h1 class="cond" style="font-size:{66 if len(s["titulo"]) < 36 else 52}px">{e(s["titulo"])}</h1>'
+        f'{topo(nome)}{img}'
+        f'<div class="corpo">{f'<div class="selos">{selos}</div>' if selos else ''}<h1 class="cond" style="font-size:{66 if len(s["titulo"]) < 36 else 52}px">{e(s["titulo"])}</h1>'
         f'<div class="meta">{e(meta)}{" · " if meta and prod else ""}{e(prod)}</div>'
         f'<div class="btns">{comprar}{whats}</div>{local}'
         f'<div class="sec"><div class="lab">Sessões</div><div class="row">{chips}</div></div>'
         f'<div class="sec preco"><b class="cond">{e(preco)}</b><span>{"Postos Sinparc, app e internet" if not gratis else ""}'
         f'{" · bilheteria " + e(bil) if bil else ""}</span></div>'
         f'{corpo_sin}<div class="sec row">{botao_ficha}</div>{links_html}</div>{rodape(prev, nxt, s["cat"])}',
-        cor).replace('<section class="pg ', f'<section id="{sid}" class="pg ', 1)
+        cor, 'alta').replace('<section class="pg ', f'<section id="{sid}" class="pg ', 1)
     if not fic:
         return pg1, ''
     ff = min(tam(fic_txt, 30, 18, 952, 1250, 1.32), fs_sin - 4)
@@ -433,19 +440,18 @@ pags.append(pagina(
     f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>'))
 
 doc = f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Programação — 52ª Campanha de Popularização Teatro &amp; Dança {fim.year}</title><style>{CSS.replace("CAPA", CAPA)}</style></head><body>{"".join(pags)}</body></html>'
-CHECK = """<script>addEventListener('load',()=>{document.querySelectorAll('.pg').forEach(p=>{const c=p.querySelector('.corpo,.cap');if(c&&c.scrollHeight>c.clientHeight+2)p.setAttribute('data-estouro',c.scrollHeight-c.clientHeight)})})</script>"""
+CHECK = """<script>addEventListener('load',()=>{document.querySelectorAll('.pg').forEach(p=>{if(p.classList.contains('alta'))p.setAttribute('data-altura',Math.ceil(p.getBoundingClientRect().height));const c=p.querySelector('.corpo,.cap');if(c&&c.scrollHeight>c.clientHeight+2)p.setAttribute('data-estouro',c.scrollHeight-c.clientHeight)})})</script>"""
 tmp = os.path.join(tempfile.gettempdir(), 'programa-campanha.html')
 open(tmp, 'w', encoding='utf-8').write(doc.replace('</body>', CHECK + '</body>'))
 dom = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--virtual-time-budget=30000', '--dump-dom', 'file://' + tmp], capture_output=True, text=True).stdout
-ids_est = set(re.findall(r'<section id="([^"]+)"[^>]*data-estouro', dom))
-est_show = {i[5:] for i in ids_est if i.startswith('show-') and not i.endswith('-ficha')}
-novos, apertar = set(), est_show - APERTAR
-apertar2 = (est_show & APERTAR) - APERTAR2
-if (apertar or apertar2) and int(os.environ.get('ITER', '0')) < 4:
-    env = dict(os.environ, FORCAR_FICHA=','.join(FORCAR | novos), APERTAR=','.join(APERTAR | apertar), APERTAR2=','.join(APERTAR2 | apertar2), ITER=str(int(os.environ.get('ITER', '0')) + 1))
-    os.execve(sys.executable, [sys.executable] + sys.argv, env)
-if ids_est:
-    print('ATENÇÃO: conteúdo cortado nas páginas:', ', '.join(f'{i} (+{n}px)' for i, n in re.findall(r'<section id="([^"]+)"[^>]*data-estouro="(\d+)"', dom)))
+estouro = re.findall(r'<section id="([^"]+)"[^>]*data-estouro="(\d+)"', dom)
+if estouro:
+    print('ATENÇÃO: conteúdo cortado nas páginas:', ', '.join(f'{i} (+{n}px)' for i, n in estouro))
+# cada página de espetáculo ganha o tamanho exato do seu conteúdo
+alturas = re.findall(r'<section id="([^"]+)"[^>]*data-altura="(\d+)"', dom)
+assert len(alturas) == len(SHOWS), f'medi {len(alturas)} de {len(SHOWS)} páginas'
+extra = ''.join(f'@page a{n} {{ size: 1080px {h}px; margin: 0 }} #{i} {{ page: a{n}; height: {h}px }}' for n, (i, h) in enumerate(alturas))
+doc = doc.replace('</style>', extra + '</style>', 1)
 open(tmp, 'w', encoding='utf-8').write(doc)
 subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--run-all-compositor-stages-before-draw',
                 '--virtual-time-budget=30000', f'--print-to-pdf={SAIDA}', 'file://' + tmp], check=True,

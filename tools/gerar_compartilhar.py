@@ -1,4 +1,4 @@
-"""Gera uma página de compartilhamento por espetáculo (e/<id>.html) com a foto dele.
+"""Gera uma página de compartilhamento por espetáculo (e/<id>.html) com a foto dele, inteira.
 
 O WhatsApp (e Facebook, Telegram...) monta a prévia do link lendo as tags og:* da página.
 Como o site é uma página só, cada espetáculo ganha uma página pequena com título, resumo e
@@ -22,17 +22,24 @@ saida = os.path.join(RAIZ, 'e'); os.makedirs(os.path.join(saida, 'img'), exist_o
 
 
 def imagem(s):
-    """Foto 1200x630 (formato de prévia), enquadrada pelo foto_pos; sem foto, usa a arte da capa."""
+    """Foto inteira, na proporção original, para a prévia do link; sem foto, usa a arte da capa.
+    Devolve (url, largura, altura)."""
     f = os.path.join(RAIZ, s['foto']) if s.get('foto') else ''
     if f and os.path.exists(f):
         im = ImageOps.exif_transpose(Image.open(f)).convert('RGB')
-        px, py = [float(v.strip('%')) / 100 for v in (s.get('foto_pos') or '50% 50%').split()]
-        im = ImageOps.fit(im, (1200, 630), Image.LANCZOS, centering=(px, py))
+        esc = min(1.0, 1200 / max(im.size))
+        esc = max(esc, 600 / im.width)  # fotos muito pequenas: o WhatsApp só mostra grande a partir de certo tamanho
+        if esc != 1:
+            im = im.resize((round(im.width * esc), round(im.height * esc)), Image.LANCZOS)
     else:
         capa = Image.open(os.path.join(RAIZ, 'assets/capa-pdf.jpg')).convert('RGB')
         im = ImageOps.fit(capa.crop((0, 40, 1080, 640)), (1200, 630), Image.LANCZOS)
-    im.save(os.path.join(saida, 'img', s['id'] + '.jpg'), quality=80, optimize=True, progressive=True)
-    return f"{SITE}e/img/{s['id']}.jpg"
+    destino = os.path.join(saida, 'img', s['id'] + '.jpg')
+    for q in (80, 70, 60, 50):  # o WhatsApp ignora imagens pesadas
+        im.save(destino, quality=q, optimize=True, progressive=True)
+        if os.path.getsize(destino) < 280_000:
+            break
+    return f"{SITE}e/img/{s['id']}.jpg?v=2", im.width, im.height
 
 
 for s in shows:
@@ -42,7 +49,7 @@ for s in shows:
     desc = ' · '.join(x for x in [t.get('nome', ''), datas, f"Ingresso a R$ {s['preco'] or CFG.get('precoPadrao', '')},00 nos Postos Sinparc, app e internet"] if x)
     destino = f"../?origem=compartilhar#show={s['id']}"
     titulo = f"{s['titulo']} | {CFG.get('edicao', '')} Campanha de Popularização Teatro & Dança"
-    img = imagem(s)
+    img, larg, alt = imagem(s)
     open(os.path.join(saida, s['id'] + '.html'), 'w', encoding='utf-8').write(f"""<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -53,7 +60,7 @@ for s in shows:
 <meta property="og:title" content="{e(s['titulo'])}">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:image" content="{e(img)}">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:width" content="{larg}"><meta property="og:image:height" content="{alt}">
 <meta property="og:url" content="{e(SITE)}e/{e(s['id'])}.html">
 <meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="refresh" content="0; url={e(destino)}">
