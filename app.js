@@ -206,14 +206,51 @@ async function carregar() {
 
 /* ---------- filtros ---------- */
 const limpa = x => norm(String(x ?? '').normalize('NFKD')).replace(/[^a-z0-9]+/g, ' ').trim();
+let buscaFeita = null, achados = null;
+// busca por aproximação (só no título): grafias que soam igual viram a mesma coisa
+const som = w => w.replace(/^h/, '').replace(/ph/g, 'f').replace(/th/g, 't').replace(/y/g, 'i').replace(/w/g, 'v')
+  .replace(/ch/g, 'x').replace(/qu(?=[ei])/g, 'k').replace(/sc?(?=[ei])|c(?=[ei])/g, 's').replace(/[cq]/g, 'k')
+  .replace(/z/g, 's').replace(/g(?=[ei])/g, 'j').replace(/(.)\1+/g, '$1');
+// letras erradas, faltando, sobrando ou trocadas de lugar; com "comeco", a palavra pode estar incompleta
+function distancia(a, b, comeco) {
+  let antes, ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const lin = [i];
+    for (let j = 1; j <= b.length; j++) {
+      lin[j] = Math.min(ant[j] + 1, lin[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) lin[j] = Math.min(lin[j], antes[j - 2] + 1);
+    }
+    antes = ant; ant = lin;
+  }
+  return comeco ? Math.min(...ant) : ant[b.length];
+}
+// quanto a palavra digitada difere da palavra do título (Infinity: não é ela)
+function custo(w, t) {
+  if (t.startsWith(w)) return 0;
+  if (w.length < 3 || /\d/.test(w)) return Infinity; // palavra muito curta ou número: só exato
+  const a = som(w), b = som(t);
+  if (w.length === 3) return a === b ? .5 : Infinity; // três letras: só se soar igual (oko, oco)
+  if (a.length >= 3 && b.startsWith(a)) return .5;
+  const d = distancia(a, b, w.length >= 5);
+  return d <= (w.length >= 8 ? 2 : 1) ? d : Infinity;
+}
+// os títulos mais parecidos: todas as palavras têm de bater, e ficam só os de menor diferença
+function parecidos(palavras) {
+  const notas = SHOWS.map(s => {
+    const titulo = s.nomeBusca.split(/[ |]+/).filter(Boolean);
+    return [s, palavras.reduce((soma, w) => soma + Math.min(...titulo.map(t => custo(w, t))), 0)];
+  });
+  const menor = Math.min(...notas.map(x => x[1]));
+  return menor < Infinity ? notas.filter(x => x[1] === menor).map(x => x[0]) : [];
+}
 // A busca considera somente o título do espetáculo, pelo começo das palavras.
 // Se o que foi digitado aparece em sequência em algum título, mostra só esses.
-let buscaFeita = null, achados = null;
 function buscar(q) {
   if (q === buscaFeita) return achados;
   const n = limpa(q), palavras = n.split(' ');
   let r = SHOWS.filter(s => s.nomeBusca.includes(' ' + n));
   if (!r.length) r = SHOWS.filter(s => palavras.every(w => s.nomeBusca.includes(' ' + w)));
+  if (!r.length) r = parecidos(palavras); // só quando nada bate exatamente
   buscaFeita = q; achados = new Set(r);
   return achados;
 }
