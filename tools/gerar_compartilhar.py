@@ -6,7 +6,7 @@ foto próprios, que leva a pessoa direto ao detalhe do espetáculo no site.
 
 Uso: python3 tools/gerar_compartilhar.py   (rode de novo sempre que mudar espetaculos.csv ou as fotos)
 """
-import csv, datetime as dt, html, json, os, re
+import csv, datetime as dt, html, json, os, re, sys
 
 from PIL import Image, ImageOps
 
@@ -18,6 +18,10 @@ e = lambda s: html.escape(str(s or ''), quote=True)
 
 teatros = {t['id']: t for t in csv.DictReader(open(os.path.join(RAIZ, 'data/teatros.csv'), encoding='utf-8'))}
 shows = list(csv.DictReader(open(os.path.join(RAIZ, 'data/espetaculos.csv'), encoding='utf-8')))
+# o id vira nome de arquivo e entra num <script>: confere todos antes de gravar qualquer coisa
+for s in shows:
+    if not re.fullmatch(r'[a-z0-9-]{1,80}', s['id'] or ''):
+        sys.exit(f"id inválido em espetaculos.csv: {s['id']!r} ({s['titulo']}). Use só letras minúsculas sem acento, números e hífen.")
 saida = os.path.join(RAIZ, 'e'); os.makedirs(os.path.join(saida, 'img'), exist_ok=True)
 
 
@@ -52,7 +56,7 @@ for s in shows:
     datas = ' · '.join(f"{DIA[dt.date.fromisoformat(d).weekday()]} {d[8:]}/{d[5:7]} às {h.replace(':00', 'h').replace(':', 'h')}" for d, h in sess[:3])
     desc = ' · '.join(x for x in [t.get('nome', ''), datas, f"Ingresso a R$ {s['preco'] or CFG.get('precoPadrao', '')},00 nos Postos Sinparc, app e internet"] if x)
     destino = f"../?origem=compartilhar#show={s['id']}"
-    titulo = f"{s['titulo']} | {CFG.get('edicao', '')} Campanha de Popularização Teatro & Dança"
+    titulo = f"{s['titulo'].upper()} | {CFG.get('edicao', '')} Campanha de Popularização Teatro & Dança"
     img, larg, alt = imagem(s)
     open(os.path.join(saida, s['id'] + '.html'), 'w', encoding='utf-8').write(f"""<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
@@ -61,7 +65,7 @@ for s in shows:
 <meta name="description" content="{e(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Campanha de Popularização Teatro &amp; Dança">
-<meta property="og:title" content="{e(s['titulo'])}">
+<meta property="og:title" content="{e(s['titulo'].upper())}">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:image" content="{e(img)}">
 <meta property="og:image:width" content="{larg}"><meta property="og:image:height" content="{alt}">

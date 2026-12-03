@@ -77,6 +77,12 @@ def reais(v):
     return 'R$ ' + f'{n:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
+def url_ok(u):
+    """links vindos de dados: só http, https e mailto"""
+    u = str(u or '').strip()
+    return u if re.match(r'^(https?:|mailto:)', u, re.I) else ''
+
+
 def endereco_linha(t):
     return ', '.join(x for x in [t.get('endereco'), t.get('bairro'), t.get('cidade')] if x)
 
@@ -106,7 +112,7 @@ def foto_src(p):
         return ''
     try:  # cópia menor só para o PDF (as fotos do site são em alta)
         from PIL import Image
-        larg, q = int(os.environ.get('PDF_LARG', '720')), int(os.environ.get('PDF_Q', '58'))
+        larg, q = int(os.environ.get('PDF_LARG', '640')), int(os.environ.get('PDF_Q', '39'))
         d = os.path.join(tempfile.gettempdir(), f'fotos-pdf-{larg}-{q}'); os.makedirs(d, exist_ok=True)
         g = os.path.join(d, os.path.basename(f))
         if not os.path.exists(g) or os.path.getmtime(g) < os.path.getmtime(f):
@@ -145,8 +151,8 @@ SHOWS.sort(key=lambda s: (list(CATS).index(s['cat']), re.sub(r'[^a-z0-9]+', ' ',
 sim = lambda v: str(v or '').strip().lower() in ('sim', 's', '1', 'x', 'true')
 ini = dt.date.fromisoformat(CFG['inicio']); fim = dt.date.fromisoformat(CFG['fim'])
 PERIODO = f'{ini.day} {MES[ini.month - 1].upper()} A {fim.day} {MES[fim.month - 1].upper()} {fim.year}'
-SITE = CFG.get('siteUrl', 'https://samubhz.github.io/campanha-popularizacao-2027/')
-LOJA = CFG.get('lojaUrl', 'https://www.vaaoteatromg.com.br')
+SITE = url_ok(CFG.get('siteUrl')) or 'https://samubhz.github.io/campanha-popularizacao-2027/'
+LOJA = url_ok(CFG.get('lojaUrl')) or 'https://www.vaaoteatromg.com.br'
 HOJE = dt.date.today().strftime('%d/%m/%Y')
 
 CAPA = 'file://' + urllib.parse.quote(os.path.join(RAIZ, 'assets/capa-pdf.jpg'))
@@ -165,7 +171,7 @@ a { color: inherit; text-decoration: none }
 .topo .cat { font-size: 40px; text-transform: uppercase; font-weight: 800; letter-spacing: .08em }
 .menu { display: inline-block; padding: 14px 30px; border-radius: 40px; background: rgba(0,0,0,.35); color: #fff; font-size: 30px; font-weight: 700 }
 .pg.alta { height: auto; min-height: 1920px }
-.pg.alta .corpo { min-height: auto; padding-bottom: 24px }
+.pg.alta .corpo, .pg.alta .cap { min-height: auto; padding-bottom: 24px }
 .foto { flex: none; position: relative; background: linear-gradient(135deg, var(--c), #240a30 120%); display: flex; align-items: center; justify-content: center }
 .foto img { display: block; width: 100%; height: auto }
 .foto.vazia { height: 430px }
@@ -174,7 +180,7 @@ a { color: inherit; text-decoration: none }
 .selo { background: rgba(0,0,0,.78); color: #fff; font-size: 26px; font-weight: 700; padding: 8px 20px; border-radius: 30px }
 .selo.e { background: #f3cf5e; color: #36124b }
 .corpo { padding: 26px 48px 0; flex: 1; display: flex; flex-direction: column; min-height: 0 }
-h1 { font-size: 66px; line-height: 1.04; margin-bottom: 8px }
+h1 { font-size: 66px; line-height: 1.04; margin-bottom: 8px; text-transform: uppercase }
 .meta { font-size: 29px; color: #cbb6dc; margin-bottom: 20px }
 .btns { display: flex; gap: 16px; margin-bottom: 18px }
 .btn { display: inline-flex; align-items: center; justify-content: center; padding: 22px 30px; border-radius: 20px; font-size: 33px; font-weight: 800; background: #451a5e; border: 2px solid #5b2d78; color: #f8f0ff; text-align: center }
@@ -182,6 +188,7 @@ h1 { font-size: 66px; line-height: 1.04; margin-bottom: 8px }
 .btn.w { background: #25d366; border-color: #25d366; color: #05301a }
 .btn.z { background: #33ccff; border-color: #33ccff; color: #05303f }
 .btn.p { padding: 16px 26px; font-size: 28px }
+.btns.duo .btn { flex: 1; white-space: nowrap; font-size: 32px; padding: 26px 12px }
 .fichabtn { border-color: #f3cf5e; color: #f3cf5e }
 .sec { margin-bottom: 14px }
 .lab { font-size: 24px; letter-spacing: .12em; text-transform: uppercase; color: #f3cf5e; font-weight: 800; margin-bottom: 7px }
@@ -201,6 +208,7 @@ h1 { font-size: 66px; line-height: 1.04; margin-bottom: 8px }
 .cap h2 { font-size: 78px; line-height: 1; margin-bottom: 14px }
 .cap p { font-size: 32px; color: #cbb6dc; margin-bottom: 30px }
 .item { display: block; padding: 20px 26px; margin-bottom: 14px; border-radius: 18px; background: #36124b; border-left: 12px solid var(--c); font-size: 34px; line-height: 1.15 }
+.item b { text-transform: uppercase }
 .item small { display: block; font-size: 25px; color: #cbb6dc; margin-top: 6px; font-weight: 400 }
 .big { display: block; padding: 34px 40px; margin-bottom: 20px; border-radius: 26px; background: var(--c); color: var(--t, #fff); font-size: 52px; line-height: 1.05 }
 .big small { display: block; font-size: 28px; opacity: .85; margin-top: 8px; font-weight: 500 }
@@ -284,22 +292,20 @@ def pagina_show(i, s, prev, nxt):
     gratis = norm(preco_raw).strip() in ('0', 'gratuito', 'gratis')
     preco = 'Gratuito' if gratis else reais(preco_raw)
     bil = reais(s['preco_bilheteria']) if s.get('preco_bilheteria') else ''
-    link = s.get('link_ingresso') or LOJA
+    link = url_ok(s.get('link_ingresso')) or LOJA
     esg = sim(s.get('esgotado'))
     comprar = ('<span class="btn c" style="opacity:.5">ESGOTADO</span>' if esg else
                ('' if gratis and not s.get('link_ingresso') else f'<a class="btn c" href="{e(link)}">🎟 COMPRAR INGRESSO</a>'))
     if gratis and not s.get('link_ingresso') and not esg:
         comprar = '<span class="btn c">ENTRADA GRATUITA</span>'
-    msg = (f"Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭\nVamos juntos? Acho que você vai gostar!\n\n*{s['titulo']}*\n"
+    msg = (f"Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭\nVamos juntos? Acho que você vai gostar!\n\n*{s['titulo'].upper()}*\n"
            + (f"📍 {t['nome']}\n" if t else '') + f"\n{SITE}e/{s['id']}.html")
     whats = f'<a class="btn w" href="https://wa.me/?text={urllib.parse.quote(msg)}">Compartilhar</a>'
 
     # sessões
     sess = s['sess']
-    cap = 24
-    chips = ''.join(f'<span class="chip">{rotulo_curto(d)} · <b>{hfmt(h)}</b></span>' for d, h in sess[:cap])
-    if len(sess) > cap:
-        chips += f'<span class="chip">+{len(sess) - cap} no site</span>'
+    # a página tem altura automática: mostra todas as sessões
+    chips = ''.join(f'<span class="chip">{rotulo_curto(d)} · <b>{hfmt(h)}</b></span>' for d, h in sess)
     if not sess:
         chips = '<span class="chip">Datas a confirmar</span>'
 
@@ -322,7 +328,7 @@ def pagina_show(i, s, prev, nxt):
     if s.get('instagram') and not any('instagram' in u for _, u in vids):
         links.append(f'<a class="btn p" href="https://www.instagram.com/{e(s["instagram"].lstrip("@"))}/">📷 {e(s["instagram"])}</a>')
     if s.get('site'):
-        u = s['site'] if s['site'].startswith('http') else 'https://' + s['site']
+        u = s['site'] if re.match(r'^https?://', s['site'], re.I) else 'https://' + s['site']
         links.append(f'<a class="btn p" href="{e(u)}">🔗 site</a>')
     links_html = f'<div class="sec"><div class="lab">Vídeos e links</div><div class="row">{"".join(links)}</div></div>' if links else ''
 
@@ -353,7 +359,7 @@ def pagina_show(i, s, prev, nxt):
         f'{topo(nome)}<div class="corpo" style="padding-top:44px"><div class="lab">Ficha técnica</div>'
         f'<h1 class="cond" style="font-size:58px">{e(s["titulo"])}</h1><div class="meta">{e(prod)}</div>'
         f'<div class="ficha" style="--ff:{ff}px">{fic}</div>'
-        f'<div class="btns" style="margin-top:34px"><a class="btn c" href="#{sid}">✕ FECHAR FICHA</a>{comprar if not esg else ""}</div></div>'
+        f'<div class="btns duo" style="margin-top:34px"><a class="btn c" href="#{sid}">✕ FECHAR FICHA</a>{comprar if not esg else ""}</div></div>'
         f'<div class="rod"><a href="#{sid}">‹ voltar ao espetáculo</a><span></span><a href="#menu">☰ menu</a></div>', cor
     ).replace('<section class="pg ', f'<section id="{sid}-ficha" class="pg ', 1)
     return pg1, pgf
@@ -367,7 +373,7 @@ def paginas_lista(titulo, subtitulo, itens, cor, id_base, por=11):
         bloco = itens[k * por:(k + 1) * por]
         cab = f'<h2 class="cond">{e(titulo)}</h2><p>{e(subtitulo)}{f" · página {k + 1}/{n}" if n > 1 else ""}</p>'
         out.append(pagina(f'{topo(titulo)}<div class="cap">{cab}{"".join(bloco)}</div>'
-                          f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>', cor).replace(
+                          f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>', cor, 'alta').replace(
             '<section class="pg ', f'<section id="{id_base}{"" if k == 0 else "-" + str(k + 1)}" class="pg ', 1))
     return out
 
@@ -381,8 +387,8 @@ pags.append('<section class="pg capa"><a class="go cond" href="#menu">ABRIR A PR
 por_cat = {c: [s for s in SHOWS if s['cat'] == c] for c in CATS}
 botoes = ''.join(f'<a class="big cond" style="--c:{cor};--t:{TEXTO_SOBRE.get(cor, "#fff")}" href="#cat-{c}">{e(nome)}<small>{len(por_cat[c])} espetáculos</small></a>'
                  for c, (nome, cor) in CATS.items() if por_cat[c])
-botoes += '<a class="big cond" style="--c:#5b2d78" href="#ingressos">Ingressos e onde comprar<small>valores e regras</small></a>'
-botoes += '<a class="big cond" style="--c:#5b2d78" href="#teatros">Teatros e endereços<small>com rota no Waze</small></a>'
+botoes += '<a class="big cond" style="--c:#5b2d78;--t:#fff" href="#ingressos">Ingressos e onde comprar<small>valores e regras</small></a>'
+botoes += '<a class="big cond" style="--c:#5b2d78;--t:#fff" href="#teatros">Teatros e endereços<small>com rota no Waze</small></a>'
 pags.append(pagina(
     f'<div class="hero"><img src="{LOGO}"></div><div class="cap" style="padding-top:30px"><div class="lab" style="font-size:28px">Menu</div>'
     f'<p style="margin-bottom:24px">Toque na categoria para ver os espetáculos. De {ini.day} de {MESES_LONGOS[ini.month - 1]} a {fim.day} de {MESES_LONGOS[fim.month - 1]} de {fim.year}.</p>{botoes}'
@@ -430,6 +436,13 @@ for t in sorted((t for t in TEATROS.values() if any(s['t'] is t for s in SHOWS))
                   f'<div class="row"><a class="btn z p" href="{e(waze(t))}">Abrir no Waze</a><a class="btn p" href="{e(maps(t))}">Google Maps</a></div></div>')
 pags += paginas_lista('Teatros e endereços', f'{len(tcards)} espaços', tcards, '#5b2d78', 'teatros', por=6)
 
+# página que separa as fichas: sem ela, quem rola o PDF acha que as fotos não carregaram
+pags.append(pagina(
+    f'{topo("Fichas técnicas")}<div class="cap" style="text-align:center;padding-top:420px"><h2 class="cond">AQUI TERMINA A PROGRAMAÇÃO</h2>'
+    f'<p style="font-size:38px;color:#f8f0ff">Daqui em diante estão somente as fichas técnicas, sem fotos. '
+    f'Para abrir a de um espetáculo, toque em “Ficha técnica” na página dele.</p>'
+    f'<a class="btn c" style="display:flex;margin-top:40px" href="#menu">☰ VOLTAR AO MENU</a></div>'
+    f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>'))
 pags += [f for f in FICHAS if f]
 
 # contracapa
@@ -441,16 +454,16 @@ pags.append(pagina(
     f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>'))
 
 doc = f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Programação — 52ª Campanha de Popularização Teatro &amp; Dança {fim.year}</title><style>{CSS.replace("CAPA", CAPA)}</style></head><body>{"".join(pags)}</body></html>'
-CHECK = """<script>addEventListener('load',()=>{document.querySelectorAll('.pg').forEach(p=>{if(p.classList.contains('alta'))p.setAttribute('data-altura',Math.ceil(p.getBoundingClientRect().height));const c=p.querySelector('.corpo,.cap');if(c&&c.scrollHeight>c.clientHeight+2)p.setAttribute('data-estouro',c.scrollHeight-c.clientHeight)})})</script>"""
+CHECK = """<script>addEventListener('load',()=>{document.querySelectorAll('.pg').forEach(p=>{if(p.classList.contains('alta'))p.setAttribute('data-altura',Math.ceil(p.getBoundingClientRect().height));const r=p.querySelector('.rod'),f=r?r.getBoundingClientRect().bottom-p.getBoundingClientRect().bottom:0;if(f>2)p.setAttribute('data-estouro',Math.ceil(f))})})</script>"""
 tmp = os.path.join(tempfile.gettempdir(), 'programa-campanha.html')
 open(tmp, 'w', encoding='utf-8').write(doc.replace('</body>', CHECK + '</body>'))
 dom = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--virtual-time-budget=30000', '--dump-dom', 'file://' + tmp], capture_output=True, text=True).stdout
-estouro = re.findall(r'<section id="([^"]+)"[^>]*data-estouro="(\d+)"', dom)
+estouro = re.findall(r'<section(?: id="([^"]*)")?[^>]*data-estouro="(\d+)"', dom)
 if estouro:
     print('ATENÇÃO: conteúdo cortado nas páginas:', ', '.join(f'{i} (+{n}px)' for i, n in estouro))
 # cada página de espetáculo ganha o tamanho exato do seu conteúdo
 alturas = re.findall(r'<section id="([^"]+)"[^>]*data-altura="(\d+)"', dom)
-assert len(alturas) == len(SHOWS), f'medi {len(alturas)} de {len(SHOWS)} páginas'
+assert len(alturas) >= len(SHOWS), f'medi {len(alturas)} de {len(SHOWS)} páginas'
 extra = ''.join(f'@page a{n} {{ size: 1080px {h}px; margin: 0 }} #{i} {{ page: a{n}; height: {h}px }}' for n, (i, h) in enumerate(alturas))
 doc = doc.replace('</style>', extra + '</style>', 1)
 open(tmp, 'w', encoding='utf-8').write(doc)
@@ -464,4 +477,7 @@ try:  # compacta o PDF (mantém os links); precisa de: pip install pymupdf
     os.replace(SAIDA + '.tmp', SAIDA)
 except ImportError:
     pass
-print(f'{len(SHOWS)} espetáculos, {len(pags)} blocos -> {SAIDA} ({os.path.getsize(SAIDA) / 1e6:.1f} MB)')
+tamanho = os.path.getsize(SAIDA) / 1e6
+print(f'{len(SHOWS)} espetáculos, {len(pags)} blocos -> {SAIDA} ({tamanho:.2f} MB)')
+if tamanho >= 10.4:
+    print('ATENÇÃO: o PDF passou de 10,4 MB. Gere de novo com PDF_Q ou PDF_LARG menores.')

@@ -5,19 +5,67 @@
 var ABA = 'eventos';
 var CABECALHO = ['data_hora', 'sessao', 'origem', 'evento', 'espetaculo', 'titulo', 'categoria', 'local', 'extra', 'referrer', 'dispositivo'];
 
+// Proteção do receptor: o endereço é público, então tudo o que chega é conferido.
+// Só estes eventos são aceitos (os mesmos que o app.js envia).
+var EVENTOS = ['visita', 'ver_espetaculo', 'comprar', 'whatsapp', 'copiar_link', 'video', 'waze', 'maps',
+  'busca', 'filtro', 'aba', 'tempo', 'pdf', 'patrocinio', 'patrocinio_view'];
+var MAX_POR_MINUTO = 600;        // soma de todas as pessoas
+var MAX_POR_SESSAO_MINUTO = 60;  // por sessão do navegador
+var MAX_LINHAS = 300000;         // a planilha tem limite de células
+var MAX_CORPO = 5000;            // caracteres por envio
+
+// texto puro na planilha: sem caracteres de controle e nunca começando como fórmula
+function limpaTexto(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 150);
+  return /^\s*[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+// devolve os dados do envio, ou null se não passar na conferência
+function conferir(e) {
+  var corpo = e && e.postData && e.postData.contents;
+  if (!corpo || corpo.length > MAX_CORPO) return null;
+  var d = JSON.parse(corpo);
+  if (!d || typeof d !== 'object') return null;
+  if (typeof d.evento !== 'string' || EVENTOS.indexOf(d.evento) < 0) return null;
+  if (typeof d.sessao !== 'string' || !/^[a-z0-9]{1,12}$/.test(d.sessao)) return null;
+  var esp = d.espetaculo == null ? '' : d.espetaculo;
+  if (typeof esp !== 'string' || !/^[a-z0-9-]{0,80}$/.test(esp)) return null;
+  return d;
+}
+
+// conta os envios do minuto (chamada com o lock, para a contagem não se perder)
+function dentroDoLimite(sessao) {
+  var cache = CacheService.getScriptCache();
+  var minuto = Math.floor(Date.now() / 60000);
+  var contar = function (chave, maximo) {
+    var n = Number(cache.get(chave) || 0);
+    if (n >= maximo) return false;
+    cache.put(chave, String(n + 1), 120);
+    return true;
+  };
+  // "anon" é o navegador sem sessionStorage: várias pessoas, vale só o limite geral
+  if (sessao !== 'anon' && !contar('s:' + sessao + ':' + minuto, MAX_POR_SESSAO_MINUTO)) return false;
+  return contar('g:' + minuto, MAX_POR_MINUTO);
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(15000);
-    var d = JSON.parse(e.postData.contents);
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sh = ss.getSheetByName(ABA) || ss.insertSheet(ABA);
-    if (sh.getLastRow() === 0) sh.appendRow(CABECALHO);
-    var cut = function (v) { return String(v == null ? '' : v).slice(0, 150); };
-    sh.appendRow([
-      new Date(), cut(d.sessao), cut(d.origem), cut(d.evento), cut(d.espetaculo), cut(d.titulo),
-      cut(d.categoria), cut(d.local), cut(d.extra), cut(d.referrer), cut(d.dispositivo)
-    ]);
+    var d = conferir(e); // antes do lock: lixo não ocupa a fila
+    if (d) {
+      lock.waitLock(15000);
+      if (dentroDoLimite(d.sessao)) {
+        var ss = SpreadsheetApp.getActiveSpreadsheet();
+        var sh = ss.getSheetByName(ABA) || ss.insertSheet(ABA);
+        if (sh.getLastRow() === 0) sh.appendRow(CABECALHO);
+        if (sh.getLastRow() <= MAX_LINHAS) {
+          sh.appendRow([new Date()].concat([
+            d.sessao, d.origem, d.evento, d.espetaculo, d.titulo,
+            d.categoria, d.local, d.extra, d.referrer, d.dispositivo
+          ].map(limpaTexto)));
+        }
+      }
+    }
   } catch (err) {
     // medir nunca pode atrapalhar o site
   } finally {
