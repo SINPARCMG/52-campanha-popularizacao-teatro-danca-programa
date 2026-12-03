@@ -385,10 +385,20 @@ pags.append('<section class="pg capa"><a class="go cond" href="#menu">ABRIR A PR
 
 # menu
 por_cat = {c: [s for s in SHOWS if s['cat'] == c] for c in CATS}
+# convite do programa inteiro: o mesmo texto de msgPrograma() no app.js
+periodo = (f"{ini.day}{'' if ini.month == fim.month else ' de ' + MESES_LONGOS[ini.month - 1]} a {fim.day} de {MESES_LONGOS[fim.month - 1]} de {fim.year}")
+CONVITE = '\n'.join([
+    f"🎭 *{CFG['edicao']} {CFG['titulo']}*", '✨ *Venha viver esse encontro!*', f'📍 BH · {periodo}', '',
+    f"*{len(SHOWS)} espetáculos*: {len(por_cat['teatro-adulto'])} adultos, {len(por_cat['teatro-infantil'])} infantis e {len(por_cat['danca'])} de dança.",
+    f"🎟 *{reais(CFG.get('precoPadrao', ''))}* nos Postos Sinparc, app e internet.", '',
+    '👉 Eu acho que você vai gostar, e a gente bem que podia ir juntos em algum desses espetáculos!', SITE, '',
+    '📲 *Compartilhe com os amigos!* 💜'])
+ZAP_PROGRAMA = f'https://wa.me/?text={urllib.parse.quote(CONVITE)}'
 botoes = ''.join(f'<a class="big cond" style="--c:{cor};--t:{TEXTO_SOBRE.get(cor, "#fff")}" href="#cat-{c}">{e(nome)}<small>{len(por_cat[c])} espetáculos</small></a>'
                  for c, (nome, cor) in CATS.items() if por_cat[c])
 botoes += '<a class="big cond" style="--c:#5b2d78;--t:#fff" href="#ingressos">Ingressos e onde comprar<small>valores e regras</small></a>'
 botoes += '<a class="big cond" style="--c:#5b2d78;--t:#fff" href="#teatros">Teatros e endereços<small>com rota no Waze</small></a>'
+botoes += f'<a class="big cond" style="--c:#25d366;--t:#05301a" href="{e(ZAP_PROGRAMA)}">Compartilhar o programa<small>convide os amigos pelo WhatsApp</small></a>'
 pags.append(pagina(
     f'<div class="hero"><img src="{LOGO}"></div><div class="cap" style="padding-top:30px"><div class="lab" style="font-size:28px">Menu</div>'
     f'<p style="margin-bottom:24px">Toque na categoria para ver os espetáculos. De {ini.day} de {MESES_LONGOS[ini.month - 1]} a {fim.day} de {MESES_LONGOS[fim.month - 1]} de {fim.year}.</p>{botoes}'
@@ -449,6 +459,7 @@ pags += [f for f in FICHAS if f]
 pags.append(pagina(
     f'<div class="hero" style="padding-top:260px"><img src="{LOGO}"></div><div class="cap" style="text-align:center"><p style="font-size:38px;color:#f8f0ff">Venha viver esse encontro!</p>'
     f'<a class="btn c" style="display:flex;margin:40px 0" href="{e(SITE)}">Ver a programação atualizada no site</a>'
+    f'<a class="btn w" style="display:flex;margin:-16px 0 40px" href="{e(ZAP_PROGRAMA)}">Compartilhar o programa no WhatsApp</a>'
     f'<div class="lab" style="margin-top:10px">Realização</div><img src="{SINPARC}" style="width:420px;margin:6px auto 34px;display:block">'
     f'<p style="font-size:27px">{e(LOJA.replace("https://", ""))}<br>Programa gerado em {HOJE}. Datas, preços e horários podem mudar: confira no site.</p></div>'
     f'<div class="rod"><a href="#menu">☰ menu</a><span></span><span></span></div>'))
