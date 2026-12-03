@@ -37,7 +37,14 @@ const reais = v => {
 };
 
 /* "hoje" vem do aparelho; ?hoje=2027-01-22 na URL serve para testar */
-const HOJE = new URLSearchParams(location.search).get('hoje') || iso(new Date());
+const HOJE = (h => /^\d{4}-\d{2}-\d{2}$/.test(h) ? h : iso(new Date()))(new URLSearchParams(location.search).get('hoje'));
+// espetáculo encerrado: tem sessões e todas são de dias anteriores a hoje
+const encerrado = s => s.sessoes.length > 0 && s.sessoes.every(x => x.d < HOJE);
+
+/* links vindos de dados: só http, https e mailto */
+const urlOk = u => { const t = String(u ?? '').trim(); return /^(https?:|mailto:)/i.test(t) ? t : ''; };
+const lojaUrl = () => urlOk(CFG.lojaUrl) || 'https://www.vaaoteatromg.com.br';
+const siteUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + u;
 
 /* ---------- CSV ---------- */
 function parseCSV(text) {
@@ -106,11 +113,27 @@ function lerHash() {
   for (const k of Object.keys(PADRAO)) if (p.has(k)) S[k] = p.get(k);
   return p.get('show');
 }
+let hashDoSite = location.hash; // último endereço escrito pelo próprio site
 function gravarHash(show) {
   const p = new URLSearchParams();
   for (const k of Object.keys(PADRAO)) if (S[k] && S[k] !== PADRAO[k]) p.set(k, S[k]);
   if (show) p.set('show', show);
-  history.replaceState(null, '', location.pathname + location.search + (p.toString() ? '#' + p : ''));
+  history.replaceState(history.state, '', location.pathname + location.search + (p.toString() ? '#' + p : ''));
+  hashDoSite = location.hash;
+}
+// (Object.hasOwn não existe em Safari/iOS anterior ao 15.4)
+const tem = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+// valores antigos ou digitados errado no endereço voltam ao padrão
+function validarEstado() {
+  const ok = {
+    cat: v => v === 'todos' || tem(CATS, v),
+    dia: v => /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= CFG.inicio && v <= CFG.fim,
+    teatro: v => tem(TEATROS, v),
+    genero: v => SHOWS.some(s => s.genero === v),
+    tipo: v => v === 'estreia' || v === 'reapresentacao',
+    view: v => ['espetaculos', 'teatros', 'ingressos'].includes(v),
+  };
+  for (const [k, vale] of Object.entries(ok)) if (S[k] !== PADRAO[k] && !vale(S[k])) S[k] = PADRAO[k];
 }
 
 
@@ -119,8 +142,10 @@ function gravarHash(show) {
 const SESSAO = (() => { try { let s = sessionStorage.getItem('sid'); if (!s) { s = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('sid', s); } return s; } catch { return 'anon'; } })();
 const ORIGEM = (() => {
   const p = new URLSearchParams(location.search);
-  const o = p.get('origem') || p.get('o') || p.get('utm_source') || '';
-  try { if (o) sessionStorage.setItem('origem', o.slice(0, 60)); return o ? o.slice(0, 60) : (sessionStorage.getItem('origem') || ''); } catch { return o; }
+  // só letras, números, ponto, hífen e sublinhado (o valor vai para a planilha)
+  const limpar = v => String(v || '').trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_.-]/gu, '').replace(/^[-.]+/, '').slice(0, 40);
+  const o = limpar(p.get('origem') || p.get('o') || p.get('utm_source'));
+  try { if (o) sessionStorage.setItem('origem', o); return o || limpar(sessionStorage.getItem('origem')); } catch { return o; }
 })();
 const SISTEMA = (() => { const u = navigator.userAgent || ''; return /iPhone|iPad|iPod/.test(u) ? 'iOS' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : /Linux|CrOS/.test(u) ? 'Linux' : 'Outro'; })();
 function track(evento, d = {}) {
@@ -173,13 +198,14 @@ async function carregar() {
       estreia: sim(r.estreia), libras: sim(r.libras), ad: sim(r.audiodescricao),
       criancas: sim(r.criancas_pagam), esgotado: sim(r.esgotado),
     };
-    s.nomeBusca = ` ${limpa(s.titulo)} `; // a busca olha somente o título
+    // além do título como está, aceita "desconectados" para "(Des)Conectados" e "Dom" para "D."
+    s.nomeBusca = ` ${[s.titulo, s.titulo.replace(/\(([^)]*)\)\s*/g, '$1'), s.titulo.replace(/\bD\. /g, 'Dom ')].map(limpa).join(' | ')} `; // a busca olha somente o título
     return s;
   });
 }
 
 /* ---------- filtros ---------- */
-const limpa = x => norm(x).replace(/[^a-z0-9]+/g, ' ').trim();
+const limpa = x => norm(String(x ?? '').normalize('NFKD')).replace(/[^a-z0-9]+/g, ' ').trim();
 // A busca considera somente o título do espetáculo, pelo começo das palavras.
 // Se o que foi digitado aparece em sequência em algum título, mostra só esses.
 let buscaFeita = null, achados = null;
@@ -207,8 +233,10 @@ function passa(s, ignorarDia) {
 const refData = () => (HOJE < CFG.inicio ? CFG.inicio : HOJE);
 
 /* ---------- peças de HTML ---------- */
+// só aceita duas porcentagens ("50% 20%"): o valor vai para dentro de um style
+const fotoPos = s => /^\d{1,3}% \d{1,3}%$/.test(s.foto_pos || '') ? ` style="object-position:${s.foto_pos}"` : '';
 function foto(s, grande) {
-  const img = s.foto ? `<img src="${esc(s.foto)}" alt="" loading="lazy"${s.foto_pos ? ` style="object-position:${esc(s.foto_pos)}"` : ''}>` : `<span class="inicial">${esc(s.titulo.trim()[0] || '')}</span>`;
+  const img = s.foto ? `<img src="${esc(s.foto)}" alt="" loading="lazy"${fotoPos(s)}>` : `<span class="inicial">${esc(s.titulo.trim()[0] || '')}</span>`;
   return img;
 }
 function selos(s) {
@@ -217,6 +245,7 @@ function selos(s) {
     s.estreia ? '<span class="selo estreia">Estreante</span>' : '',
     s.libras ? '<span class="selo">Libras</span>' : '',
     s.ad ? '<span class="selo">Audiodescrição</span>' : '',
+    encerrado(s) ? '<span class="selo encerrado">Encerrado</span>' : '',
   ].join('');
 }
 const precoTxt = s => {
@@ -229,10 +258,11 @@ function precoHtml(s) {
   return `<span class="preco">${p}${b ? `<s>${b} na bilheteria</s>` : ''}</span>`;
 }
 function botaoComprar(s, classe = 'btn primario', local = 'card') {
+  if (encerrado(s)) return `<span class="${classe}" aria-disabled="true">Sessões encerradas</span>`;
   if (s.esgotado) return `<span class="${classe}" aria-disabled="true">Esgotado</span>`;
   const gratis = precoTxt(s) === 'Gratuito';
   if (gratis && !s.link_ingresso) return `<button class="${classe}" data-detalhe="${esc(s.id)}">Entrada gratuita · detalhes</button>`;
-  const url = s.link_ingresso || CFG.lojaUrl;
+  const url = urlOk(s.link_ingresso) || lojaUrl();
   return `<a class="${classe}" href="${esc(url)}" target="_blank" rel="noopener" data-track="comprar" data-id="${esc(s.id)}" data-local="${local}">${ICO_TICKET}Comprar ingresso</a>`;
 }
 
@@ -248,9 +278,9 @@ const igPost = u => { const m = u.match(/instagram\.com\/(p|reel|tv)\/([\w-]+)/)
 function videoHtml(v, id) {
   const yt = ytId(v.url), ig = igPost(v.url);
   const rot = esc(v.rotulo || (yt ? 'Vídeo' : ig ? 'Vídeo no Instagram' : 'Link'));
-  if (yt) return `<div class="video" data-play="yt:${yt}" data-id="${esc(id)}" role="button" tabindex="0" aria-label="Assistir: ${rot}">
-      <img src="https://img.youtube.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span><span class="rot">${rot}</span></div>`;
-  if (ig) return `<div class="video ig" data-play="ig:${esc(ig)}" data-id="${esc(id)}" role="button" tabindex="0"><span class="play">▶</span><span class="rot">${rot}</span></div>
+  if (yt) return `<button type="button" class="video" data-play="yt:${yt}" data-id="${esc(id)}" aria-label="Assistir: ${rot}">
+      <img src="https://img.youtube.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span><span class="rot">${rot}</span></button>`;
+  if (ig) return `<button type="button" class="video ig" data-play="ig:${esc(ig)}" data-id="${esc(id)}" aria-label="Assistir: ${rot}"><span class="play">▶</span><span class="rot">${rot}</span></button>
       <a class="btn peq" href="${esc(v.url)}" target="_blank" rel="noopener">Abrir no Instagram</a>`;
   const insta = /instagram\.com/i.test(v.url), you = /youtube\.com|youtu\.be/i.test(v.url);
   return `<a class="btn" href="${esc(v.url)}" target="_blank" rel="noopener">${insta ? '📷' : you ? '▶' : '🔗'} ${rot}</a>`;
@@ -267,17 +297,17 @@ function fichaHtml(txt) {
 // página própria do espetáculo (e/<id>.html, gerada por tools/gerar_compartilhar.py): traz a foto na prévia do WhatsApp
 function linkShow(s) { return new URL(`e/${encodeURIComponent(s.id)}.html`, location.origin + location.pathname.replace(/[^/]*$/, '')).href; }
 function msgWhats(s) {
+  const fim = encerrado(s); // encerrado: sem convite, sem datas passadas e sem preço
   const ref = refData();
-  const prox = s.sessoes.filter(x => x.d >= ref).slice(0, 3);
-  const datas = (prox.length ? prox : s.sessoes.slice(0, 3)).map(x => `${rotuloCurto(x.d)} às ${horaFmt(x.h)}`).join(' · ');
+  const datas = s.sessoes.filter(x => x.d >= ref).slice(0, 3).map(x => `${rotuloCurto(x.d)} às ${horaFmt(x.h)}`).join(' · ');
   return [
     'Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭',
-    'Vamos juntos? Acho que você vai gostar!',
+    fim ? '' : 'Vamos juntos? Acho que você vai gostar!',
     '',
-    `*${s.titulo}*`,
+    `*${s.titulo.toLocaleUpperCase('pt-BR')}*`,
     s.t ? `📍 ${s.t.nome}${s.sala ? ' (' + s.sala + ')' : ''}` : '',
     datas ? `📅 ${datas}` : '',
-    `🎟 ${precoTxt(s) === 'Gratuito' ? 'Entrada gratuita' : 'Ingresso a ' + precoTxt(s)}`,
+    fim ? 'Sessões encerradas.' : `🎟 ${precoTxt(s) === 'Gratuito' ? 'Entrada gratuita' : 'Ingresso a ' + precoTxt(s)}`,
     '',
     linkShow(s),
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
@@ -290,8 +320,7 @@ function horasCard(s) {
   }
   const ref = refData();
   let prox = s.sessoes.filter(x => x.d >= ref);
-  const encerrado = !prox.length;
-  if (encerrado) prox = s.sessoes.slice(-3);
+  if (!prox.length) prox = s.sessoes.slice(-3); // encerrado: o selo avisa; mostra as últimas datas
   const mostra = prox.slice(0, 3).map(x => `<span class="hora">${rotuloCurto(x.d)} · ${horaFmt(x.h)}</span>`);
   const resto = prox.length - 3;
   return `<div class="horas">${mostra.join('')}${resto > 0 ? `<span class="hora">+${resto}</span>` : ''}</div>`;
@@ -347,6 +376,7 @@ function passaSemCat(s) {
   S.cat = cat; return r;
 }
 
+let diasPosicionados = false;
 function renderDias() {
   const base = SHOWS.filter(s => passa(s, true));
   let h = '';
@@ -360,8 +390,11 @@ function renderDias() {
   $('#btn-hoje').setAttribute('aria-pressed', S.dia === HOJE);
   $('#btn-amanha').setAttribute('aria-pressed', S.dia === somaDias(HOJE, 1));
   $('#btn-todos-dias').setAttribute('aria-pressed', !S.dia);
-  if (S.dia) setTimeout(() => {
-    const c = $('#dias'), sel = $('[aria-pressed="true"]', c);
+  // centraliza o dia escolhido; na primeira vez, o dia de hoje (durante a Campanha)
+  const alvo = S.dia ? '[aria-pressed="true"]' : (!diasPosicionados && '.hoje');
+  diasPosicionados = true;
+  if (alvo) setTimeout(() => {
+    const c = $('#dias'), sel = $(alvo, c);
     if (sel) c.scrollLeft = sel.offsetLeft - (c.clientWidth - sel.offsetWidth) / 2;
   }, 50);
 }
@@ -415,10 +448,15 @@ function renderResumo() {
 }
 
 function renderTeatros() {
-  const q = norm(S.q);
-  const ts = Object.values(TEATROS).filter(t => SHOWS.some(s => s.teatro === t.id)).filter(t => !q || norm(`${t.nome} ${t.bairro} ${t.endereco} ${t.cidade}`).includes(q))
+  const palavras = limpa(S.q).split(' ').filter(Boolean); // ignora acentos e pontuação
+  const ts = Object.values(TEATROS).filter(t => SHOWS.some(s => s.teatro === t.id))
+    .filter(t => { const texto = limpa(`${t.nome} ${t.bairro} ${t.endereco} ${t.cidade}`); return palavras.every(w => texto.includes(w)); })
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-  $('#resumo').textContent = `${ts.length} teatros e espaços`;
+  $('#resumo').textContent = ts.length === 1 ? '1 teatro ou espaço' : `${ts.length} teatros e espaços`;
+  if (!ts.length) {
+    $('#lista').innerHTML = '<p class="vazio-msg">Nenhum teatro encontrado.<br>Tente outro nome ou bairro.</p>';
+    return;
+  }
   $('#lista').innerHTML = `<div class="lista-teatros">${ts.map(t => {
     const n = SHOWS.filter(s => s.teatro === t.id).length;
     return `<article class="teatro">
@@ -443,13 +481,18 @@ function renderIngressos() {
   $('#lista').innerHTML = `
     <div class="bloco"><h2>Ingressos: ${reais(CFG.precoPadrao)}</h2>
       <p>(Valor promocional nos Postos Sinparc, no app e na internet.)</p>
-      <p><a class="btn primario" href="${esc(CFG.lojaUrl)}" target="_blank" rel="noopener">${ICO_TICKET}Comprar on-line</a></p></div>
+      <p><a class="btn primario" href="${esc(lojaUrl())}" target="_blank" rel="noopener">${ICO_TICKET}Comprar on-line</a></p></div>
     <div class="bloco"><h2>Bom saber</h2><ul>${(CFG.regras || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
     <div class="bloco"><h2>Dúvidas</h2>
       <p>${c.email ? `E-mail: <a href="mailto:${esc(c.email)}">${esc(c.email)}</a><br>` : ''}${c.instagram ? `Instagram: <a href="https://www.instagram.com/${esc(c.instagram.replace(/^@/, ''))}/" target="_blank" rel="noopener">${esc(c.instagram)}</a>` : ''}</p></div>`;
 }
 
 function render() {
+  // o innerHTML dos filtros é refeito: guarda qual chip tinha o foco para devolvê-lo
+  const ativo = document.activeElement;
+  const chave = ['cat', 'tipo', 'gen', 'dia'].find(k => ativo?.dataset?.[k] !== undefined);
+  const grupo = chave && ativo.parentElement.closest('[id]')?.id;
+  const voltarFoco = grupo && `#${grupo} [data-${chave}="${CSS.escape(ativo.dataset[chave])}"]`;
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === S.view));
   const filtrosShow = S.view === 'espetaculos';
   $('#cats').hidden = $('#tipos').hidden = $('#generos').hidden = $('#dias-wrap').hidden = $('#mais').hidden = !filtrosShow;
@@ -458,7 +501,17 @@ function render() {
   if (filtrosShow) { renderCats(); renderTipos(); renderGeneros(); renderDias(); renderLista(); }
   else if (S.view === 'teatros') renderTeatros();
   else renderIngressos();
+  if (voltarFoco && !ativo.isConnected) $(voltarFoco)?.focus({ preventScroll: true });
   gravarHash($('#dlg').open ? $('#dlg').dataset.id : '');
+}
+
+/* cada aba com lista tem a sua própria busca */
+const BUSCAS = { espetaculos: '', teatros: '' };
+function trocarAba(view) {
+  if (S.view in BUSCAS) BUSCAS[S.view] = $('#busca').value.trim();
+  S.view = view;
+  S.q = BUSCAS[view] || '';
+  $('#busca').value = S.q;
 }
 
 /* ---------- avisos ---------- */
@@ -478,14 +531,50 @@ function botaoHoje() {
   } else aviso(`A Campanha ${CFG.ano} terminou em ${rotuloDia(CFG.fim)}. Escolha outro dia na lista.`);
 }
 
-/* ---------- modais ---------- */
-function abrirDlg(html, id = '') {
+/* ---------- modais ----------
+   Abrir um modal cria uma entrada no histórico, para o botão "voltar" do celular fechá-lo
+   em vez de sair do site. Quem chega por link direto (#show=) não ganha entrada extra. */
+let voltando = false; // true enquanto o history.back() feito pelo próprio site não termina
+// Safari/iOS anterior ao 15.4 não conhece <dialog>: o mínimo para o detalhe abrir e fechar
+function dialogoAntigo(d) {
+  if (typeof d.showModal === 'function') return;
+  Object.defineProperty(d, 'open', { get: () => d.hasAttribute('open') });
+  d.showModal = () => d.setAttribute('open', '');
+  d.close = () => { if (!d.open) return; d.removeAttribute('open'); setTimeout(() => d.dispatchEvent(new Event('close'))); };
+  d.classList.add('antigo');
+}
+function abrirDlg(html, id = '', semEntrada = false) {
   const d = $('#dlg');
+  if (!d.open && !semEntrada && !history.state?.modal) {
+    history.replaceState({ base: true }, '');
+    history.pushState({ modal: true }, '');
+  }
   d.innerHTML = `<button class="fechar" data-fechar aria-label="Fechar">×</button>${html}`;
   d.dataset.id = id;
   if (!d.open) d.showModal();
   d.scrollTop = 0;
   gravarHash(id);
+}
+function aoFecharDlg() {
+  const d = $('#dlg');
+  if (d.open) return; // já foi reaberto
+  d.innerHTML = ''; // remove os vídeos: sem isso o áudio continua tocando
+  d.dataset.id = '';
+  if (history.state?.modal) { voltando = true; history.back(); }
+  else gravarHash('');
+}
+function aoNavegar() {
+  const d = $('#dlg');
+  if (voltando) { voltando = false; gravarHash(d.open ? d.dataset.id : ''); return; }
+  if (history.state?.base) { // voltou de um modal
+    if (d.open) d.close();
+    d.dataset.id = '';
+    gravarHash('');
+  } else if (history.state?.modal && !d.open) { // botão "avançar"
+    const id = new URLSearchParams(location.hash.slice(1)).get('show');
+    if (id) abrirDetalhe(id);
+    hashDoSite = location.hash;
+  }
 }
 function enderecoBox(t, showId = '') {
   return `<div class="endereco-box"><b>${esc(t.nome)}</b><br>${esc(enderecoLinha(t))}
@@ -502,18 +591,18 @@ function abrirOnde(tid) {
   const t = TEATROS[tid]; if (!t) return;
   abrirDlg(`<div class="dlg-corpo"><h2 id="dlg-titulo">Como chegar</h2>${enderecoBox(t)}</div>`);
 }
-function abrirDetalhe(id, secao) {
+function abrirDetalhe(id, secao, semEntrada) {
   const s = SHOWS.find(x => x.id === id); if (!s) return;
   track('ver_espetaculo', { espetaculo: id, local: secao ? 'videos' : '' });
   const porDia = s.sessoes.map(x => `<div class="${x.d < HOJE ? 'passou' : ''}">${rotuloDia(x.d)} · <b>${horaFmt(x.h)}</b></div>`).join('');
   const vids = listaVideos(s).map(v => videoHtml(v, s.id));
   const extras = [s.instagram && `<a class="btn" href="https://www.instagram.com/${esc(s.instagram.replace(/^@/, ''))}/" target="_blank" rel="noopener">📷 ${esc(s.instagram)}</a>`,
-    s.site && `<a class="btn" href="${/^https?:/.test(s.site) ? esc(s.site) : 'https://' + esc(s.site)}" target="_blank" rel="noopener">🔗 ${esc(s.site.replace(/^https?:\/\//, ''))}</a>`].filter(Boolean);
+    s.site && `<a class="btn" href="${esc(siteUrl(s.site))}" target="_blank" rel="noopener">🔗 ${esc(s.site.replace(/^https?:\/\//i, '').split(/[/?#]/)[0])}</a>`].filter(Boolean);
   abrirDlg(`
-    <div class="dlg-foto${s.foto ? ' inteira' : ''}" style="--cat:var(--c-${s.cat})">${s.foto ? `<img src="${esc(s.foto)}" alt=""${s.foto_pos ? ` style="object-position:${esc(s.foto_pos)}"` : ''}>` : ''}</div>
+    <div class="dlg-foto${s.foto ? ' inteira' : ''}" style="--cat:var(--c-${s.cat})">${s.foto ? `<img src="${esc(s.foto)}" alt=""${fotoPos(s)}>` : ''}</div>
     <div class="dlg-corpo" style="--cat:var(--c-${s.cat})">
       <div class="selos" style="position:static">${selos(s)}</div>
-      <h2 id="dlg-titulo">${esc(s.titulo)}</h2>
+      <h2 id="dlg-titulo" class="nome-show">${esc(s.titulo)}</h2>
       <div class="meta">${[['Gênero', s.genero], ['Classificação', s.classificacao], ['Duração', s.duracao], ['Na Campanha', s.estreia ? 'Estreante' : 'Reapresentação']].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ')}</div>
       <div class="meta">Produção: ${esc(s.produtor || '—')}</div>
       <div class="acoes">${botaoComprar(s, 'btn primario', 'topo')}
@@ -531,7 +620,7 @@ function abrirDetalhe(id, secao) {
       <div class="acoes" style="margin-top:18px">${botaoComprar(s, 'btn primario', 'fim')}
         <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" data-track="whatsapp" data-id="${esc(s.id)}" data-local="fim">${ICO_ZAP}Compartilhar no WhatsApp</a>
         <button class="btn" data-copiarlink="${esc(s.id)}">Copiar link</button></div>
-    </div>`, s.id);
+    </div>`, s.id, semEntrada);
   if (secao) setTimeout(() => $('#' + secao)?.scrollIntoView({ block: 'start' }), 60);
 }
 function tocarVideo(el) {
@@ -540,15 +629,23 @@ function tocarVideo(el) {
   if (tipo === 'yt') el.outerHTML = `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${v}?autoplay=1&rel=0" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>`;
   else el.outerHTML = `<div class="video-frame ig"><iframe src="${v}" title="Instagram" allowfullscreen loading="lazy"></iframe></div>`;
 }
-async function copiarLink(id, el) {
+async function copiarTexto(texto, el, feito, pedido) {
+  try { await navigator.clipboard.writeText(texto); el.textContent = feito; } catch { prompt(pedido, texto); }
+}
+function copiarLink(id, el) {
   const s = SHOWS.find(x => x.id === id);
   track('copiar_link', { espetaculo: id });
-  try { await navigator.clipboard.writeText(linkShow(s)); el.textContent = 'Link copiado!'; } catch { prompt('Copie o link:', linkShow(s)); }
+  copiarTexto(linkShow(s), el, 'Link copiado!', 'Copie o link:');
 }
 
 /* ---------- eventos ---------- */
 function ligar() {
   let t;
+  $('#busca').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    // confirma a busca: fecha o teclado e leva até o resultado
+    clearTimeout(t); S.q = e.target.value.trim(); render(); e.target.blur(); $('#resumo').scrollIntoView();
+  });
   let tb; $('#busca').addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 120); clearTimeout(tb); tb = setTimeout(() => { if (S.q.length >= 3) track('busca', { extra: S.q }); }, 1500); });
   $('#sel-teatro').addEventListener('change', e => { track('filtro', { local: 'teatro', extra: e.target.value }); S.teatro = e.target.value; render(); });
   $('#sel-genero').addEventListener('change', e => { track('filtro', { local: 'genero', extra: e.target.value }); S.genero = e.target.value; render(); });
@@ -565,7 +662,8 @@ function ligar() {
     const c = e.target.closest('[data-card]');
     if (c && !e.target.closest('a,button,select,input')) { abrirDetalhe(c.dataset.card); return true; }
   };
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('[data-card]')) abrirCard(e); });
+  // preventDefault: sem ele o mesmo Enter "clica" no botão Fechar, que recebe o foco ao abrir
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('[data-card]')) { e.preventDefault(); abrirCard(e); } });
   document.addEventListener('click', e => {
     const tr = e.target.closest('[data-track]');
     if (tr) track(tr.dataset.track, { espetaculo: tr.dataset.id, local: tr.dataset.local, extra: tr.dataset.extra });
@@ -573,24 +671,30 @@ function ligar() {
     const el = e.target.closest('[data-view],[data-cat],[data-gen],[data-tipo],[data-dia],[data-detalhe],[data-onde],[data-ver-teatro],[data-fechar],[data-copiar],[data-copiarlink],[data-play],#limpar');
     if (!el) return;
     const d = el.dataset;
-    if (d.view) { track('aba', { extra: d.view }); S.view = d.view; aviso(''); render(); scrollTo({ top: 0 }); }
+    if (d.view) { track('aba', { extra: d.view }); clearTimeout(t); trocarAba(d.view); aviso(''); render(); scrollTo({ top: 0 }); }
     else if (d.cat) { track('filtro', { local: 'categoria', extra: d.cat }); S.cat = (S.cat === d.cat && d.cat !== 'todos') ? 'todos' : d.cat; render(); }
     else if (d.tipo) { const t = d.tipo === '*' ? '' : d.tipo; track('filtro', { local: 'tipo', extra: t }); S.tipo = S.tipo === t ? '' : t; render(); }
     else if (d.gen) { const g = d.gen === '*' ? '' : d.gen; track('filtro', { local: 'genero', extra: g }); S.genero = S.genero === g ? '' : g; $('#sel-genero').value = S.genero; render(); }
     else if (d.dia) { track('filtro', { local: 'dia', extra: d.dia }); aviso(''); S.dia = S.dia === d.dia ? '' : d.dia; render(); }
     else if (d.detalhe) abrirDetalhe(d.detalhe, d.sec);
     else if (d.onde) abrirOnde(d.onde);
-    else if (d.verTeatro) { Object.assign(S, PADRAO, { teatro: d.verTeatro, view: 'espetaculos' }); renderSelects(); render(); scrollTo({ top: 0 }); }
+    else if (d.verTeatro) { trocarAba('espetaculos'); BUSCAS.espetaculos = ''; Object.assign(S, PADRAO, { teatro: d.verTeatro }); renderSelects(); render(); $('#resumo').scrollIntoView(); }
     else if ('fechar' in d) $('#dlg').close();
-    else if (d.copiar) navigator.clipboard?.writeText(d.copiar).then(() => { el.textContent = 'Copiado!'; });
+    else if (d.copiar) copiarTexto(d.copiar, el, 'Copiado!', 'Copie o endereço:');
     else if (d.copiarlink) copiarLink(d.copiarlink, el);
     else if (d.play) tocarVideo(el);
-    else if (el.id === 'limpar') { Object.assign(S, PADRAO); renderSelects(); render(); }
+    else if (el.id === 'limpar') { BUSCAS.espetaculos = ''; Object.assign(S, PADRAO); renderSelects(); render(); }
   });
   const dlg = $('#dlg');
+  dialogoAntigo(dlg);
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-  dlg.addEventListener('close', () => gravarHash(''));
-  addEventListener('hashchange', () => { const id = lerHash(); renderSelects(); render(); if (id) abrirDetalhe(id); });
+  dlg.addEventListener('close', aoFecharDlg);
+  addEventListener('popstate', aoNavegar);
+  addEventListener('hashchange', () => { // endereço mudado por fora (digitado ou colado)
+    if (location.hash === hashDoSite) return;
+    const id = lerHash(); validarEstado(); renderSelects(); render();
+    if (id) abrirDetalhe(id, '', true); else if (dlg.open) dlg.close();
+  });
 }
 
 
@@ -605,8 +709,9 @@ async function iniciarPatrocinio() {
     const mostrar = () => {
       const p = lista[i % lista.length];
       const img = `<img src="${esc(p.imagem)}" width="${p.largura || 960}" height="${p.altura || 240}" alt="${esc(p.alt || p.nome)}">`;
-      el.innerHTML = `<small>Realização</small>${p.link
-        ? `<a href="${esc(p.link)}" target="_blank" rel="noopener sponsored" data-track="patrocinio" data-extra="${esc(p.id || p.nome)}">${img}</a>` : img}`;
+      const link = urlOk(p.link);
+      el.innerHTML = `<small>Realização</small>${link
+        ? `<a href="${esc(link)}" target="_blank" rel="noopener sponsored" data-track="patrocinio" data-extra="${esc(p.id || p.nome)}">${img}</a>` : img}`;
       el.hidden = false;
       if (!vistos.has(p.id)) { vistos.add(p.id); track('patrocinio_view', { extra: p.id || p.nome }); }
     };
@@ -625,6 +730,8 @@ async function iniciar() {
   try {
     const showId = lerHash();
     await carregar();
+    validarEstado();
+    if (S.view in BUSCAS) BUSCAS[S.view] = S.q;
     $('#aviso-exemplo').hidden = !CFG.modoExemplo;
     const MESES_L = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
     const di = dt(CFG.inicio), df = dt(CFG.fim);
@@ -635,10 +742,11 @@ async function iniciar() {
     renderSelects(); ligar(); render();
     iniciarPatrocinio();
     track('visita', { extra: showId ? 'link-espetaculo' : '' });
-    if (showId) abrirDetalhe(showId);
+    if (showId) abrirDetalhe(showId, '', true);
   } catch (err) {
     console.error(err);
-    $('#lista').innerHTML = `<p class="vazio-msg">Não foi possível carregar a programação.<br><small>${esc(err.message)}</small><br><small>Se você abriu o arquivo direto no navegador, use um servidor local ou publique no GitHub Pages.</small></p>`;
+    $('#lista').innerHTML = '<p class="vazio-msg">Não foi possível carregar a programação.<br>Tente recarregar a página.<br><button class="btn" id="recarregar" style="margin-top:12px">Tentar de novo</button></p>';
+    $('#recarregar').addEventListener('click', () => location.reload());
   }
 }
 iniciar();
