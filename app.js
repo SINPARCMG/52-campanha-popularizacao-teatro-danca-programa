@@ -184,7 +184,8 @@ async function carregar() {
 
   const ids = new Set();
   SHOWS = parseCSV(eCsv).filter(r => r.titulo).map(r => {
-    const { sessoes, erros } = parseSessoes(r.sessoes);
+    const principal = parseSessoes(r.sessoes);
+    const erros = principal.erros;
     let id = r.id || slug(r.titulo);
     while (ids.has(id)) id += '-2';
     ids.add(id);
@@ -192,8 +193,21 @@ async function carregar() {
     if (!t) console.warn(`[${r.titulo}] teatro "${r.teatro}" não existe em teatros.csv`);
     if (erros.length) console.warn(`[${r.titulo}] sessões inválidas:`, erros);
     if (!CATS[r.categoria]) console.warn(`[${r.titulo}] categoria inválida: "${r.categoria}"`);
+    // um espetáculo pode se apresentar em mais de um teatro: coluna outros_locais = "teatro~sala=sessões || ..."
+    const locais = [{ teatro: r.teatro, sala: r.sala || '', t, sessoes: principal.sessoes }];
+    String(r.outros_locais || '').split('||').map(x => x.trim()).filter(Boolean).forEach(parte => {
+      const i = parte.indexOf('='), [tid, sala = ''] = parte.slice(0, i).split('~').map(x => x.trim());
+      const outro = parseSessoes(parte.slice(i + 1));
+      erros.push(...outro.erros);
+      if (i < 1 || !TEATROS[tid]) console.warn(`[${r.titulo}] outro local inválido: "${parte}"`);
+      else locais.push({ teatro: tid, sala, t: TEATROS[tid], sessoes: outro.sessoes });
+    });
+    locais.forEach(l => l.sessoes.forEach(x => { x.local = l; }));
+    const quando = x => x.d + x.h;
+    locais.sort((a, b) => (a.sessoes[0] ? quando(a.sessoes[0]) : '9').localeCompare(b.sessoes[0] ? quando(b.sessoes[0]) : '9'));
+    const sessoes = locais.flatMap(l => l.sessoes).sort((a, b) => quando(a).localeCompare(quando(b)));
     const s = {
-      ...r, id, t, sessoes,
+      ...r, id, t: locais[0].t, teatro: locais[0].teatro, sala: locais[0].sala, locais, sessoes,
       cat: CATS[r.categoria] ? r.categoria : 'teatro-adulto',
       estreia: sim(r.estreia), libras: sim(r.libras), ad: sim(r.audiodescricao),
       criancas: sim(r.criancas_pagam), esgotado: sim(r.esgotado),
@@ -255,10 +269,13 @@ function buscar(q) {
   return achados;
 }
 const porTitulo = (a, b) => limpa(a.titulo).localeCompare(limpa(b.titulo), 'pt'); // ignora reticências etc.
-const temDia = (s, dia) => s.sessoes.some(x => x.d === dia);
+// com um teatro escolhido no filtro, valem só as datas naquele teatro
+const temDia = (s, dia) => s.sessoes.some(x => x.d === dia && (!S.teatro || x.local.teatro === S.teatro));
+const noTeatro = (s, tid) => s.locais.some(l => l.teatro === tid);
+const nomeLocal = l => l.t ? l.t.nome + (l.sala ? ' (' + l.sala + ')' : '') : 'Local a confirmar';
 function passa(s, ignorarDia) {
   if (S.cat !== 'todos' && s.cat !== S.cat) return false;
-  if (S.teatro && s.teatro !== S.teatro) return false;
+  if (S.teatro && !noTeatro(s, S.teatro)) return false;
   if (S.genero && s.genero !== S.genero) return false;
   if (S.tipo === 'estreia' && !s.estreia) return false;
   if (S.tipo === 'reapresentacao' && s.estreia) return false;
@@ -336,14 +353,14 @@ function linkShow(s) { return new URL(`e/${encodeURIComponent(s.id)}.html`, loca
 function msgWhats(s) {
   const fim = encerrado(s); // encerrado: sem convite, sem datas passadas e sem preço
   const ref = refData();
-  const datas = s.sessoes.filter(x => x.d >= ref).slice(0, 3).map(x => `${rotuloCurto(x.d)} às ${horaFmt(x.h)}`).join(' · ');
+  const datasDe = lista => lista.filter(x => x.d >= ref).slice(0, 3).map(x => `${rotuloCurto(x.d)} às ${horaFmt(x.h)}`).join(' · ');
+  const onde = s.locais.filter(l => l.t).flatMap(l => { const d = datasDe(l.sessoes); return [`📍 ${nomeLocal(l)}`, d ? `📅 ${d}` : '']; });
   return [
     'Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭',
     fim ? '' : 'Vamos juntos? Acho que você vai gostar!',
     '',
     `*${s.titulo.toLocaleUpperCase('pt-BR')}*`,
-    s.t ? `📍 ${s.t.nome}${s.sala ? ' (' + s.sala + ')' : ''}` : '',
-    datas ? `📅 ${datas}` : '',
+    ...onde,
     fim ? 'Sessões encerradas.' : `🎟 ${precoTxt(s) === 'Gratuito' ? 'Entrada gratuita' : 'Ingresso a ' + precoTxt(s)}`,
     '',
     linkShow(s),
@@ -352,7 +369,7 @@ function msgWhats(s) {
 const linkWhats = s => `https://wa.me/?text=${encodeURIComponent(msgWhats(s))}`;
 /* ---------- convite para o programa inteiro ---------- */
 // o mesmo texto está em tools/gerar_pdf.py: ao mudar um, mude o outro
-const CAPA_CONVITE = 'assets/capa-convite.jpg?v=1';
+const CAPA_CONVITE = 'assets/capa-convite.jpg?v=2';
 function msgPrograma() {
   const n = c => SHOWS.filter(s => s.cat === c).length;
   const mes = d => d.toLocaleDateString('pt-BR', { month: 'long' });
@@ -360,7 +377,6 @@ function msgPrograma() {
   const periodo = `${di.getDate()}${mes(di) === mes(df) ? '' : ' de ' + mes(di)} a ${df.getDate()} de ${mes(df)} de ${df.getFullYear()}`;
   return [
     `🎭 *${CFG.edicao} ${CFG.titulo}*`,
-    '✨ *Venha viver esse encontro!*',
     `📍 BH · ${periodo}`,
     '',
     `*${SHOWS.length} espetáculos*: ${n('teatro-adulto')} adultos, ${n('teatro-infantil')} infantis e ${n('danca')} de dança.`,
@@ -393,6 +409,13 @@ function iniciarConvite() {
     navigator.share({ files: [capa], text: texto }).catch(err => { if (err.name !== 'AbortError') location.href = btn.href; });
   });
 }
+const localLinha = l => `<div class="local">📍 ${l.t ? esc(l.t.nome) : 'Local a confirmar'}${l.sala ? ` <span class="meta">(${esc(l.sala)})</span>` : ''}</div>`;
+// local(is) e horários do cartão
+function locaisCard(s) {
+  if (s.locais.length === 1) return localLinha(s.locais[0]) + horasCard(s);
+  return s.locais.filter(l => !S.dia || l.sessoes.some(x => x.d === S.dia))
+    .map(l => localLinha(l) + horasCard({ sessoes: l.sessoes })).join('');
+}
 function horasCard(s) {
   if (S.dia) {
     const hs = s.sessoes.filter(x => x.d === S.dia).map(x => `<span class="hora destaque">${horaFmt(x.h)}</span>`);
@@ -408,19 +431,19 @@ function horasCard(s) {
 
 function cardHtml(s) {
   const t = s.t;
+  const onde = s.locais.map(l => l.teatro).filter(x => TEATROS[x]).join(',');
   return `<article class="card" data-card="${esc(s.id)}" tabindex="0" style="--cat:var(--c-${s.cat})">
     <div class="foto${s.foto ? ' inteira' : ''}">${foto(s)}</div>
     <div class="corpo">
       <div class="selos">${selos(s)}</div>
       <h3 class="titulo">${esc(s.titulo)}</h3>
       <div class="meta">${[s.genero, s.classificacao, s.duracao].filter(Boolean).map(esc).join(' · ')}</div>
-      <div class="local">📍 ${t ? esc(t.nome) : 'Local a confirmar'}${s.sala ? ` <span class="meta">(${esc(s.sala)})</span>` : ''}</div>
-      ${horasCard(s)}
+      ${locaisCard(s)}
       ${precoHtml(s)}
       <div class="acoes">
         ${botaoComprar(s)}
         <button class="btn" data-detalhe="${esc(s.id)}">Detalhes</button>
-        ${t ? `<button class="btn" data-onde="${esc(t.id)}">Como chegar</button>` : ''}
+        ${onde ? `<button class="btn" data-onde="${esc(onde)}">Como chegar</button>` : ''}
         ${listaVideos(s).length ? `<button class="btn" data-detalhe="${esc(s.id)}" data-sec="sec-videos">▶ Vídeos</button>` : ''}
         <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" aria-label="Compartilhar no WhatsApp" data-track="whatsapp" data-id="${esc(s.id)}" data-local="card">${ICO_ZAP}Compartilhar</a>
       </div>
@@ -480,7 +503,7 @@ function renderDias() {
 }
 
 function renderSelects() {
-  const ts = Object.values(TEATROS).filter(t => SHOWS.some(s => s.teatro === t.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+  const ts = Object.values(TEATROS).filter(t => SHOWS.some(s => noTeatro(s, t.id))).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   $('#sel-teatro').innerHTML = `<option value="">Todos os teatros</option>` +
     ts.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('');
   const gs = [...new Set(SHOWS.map(s => s.genero).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
@@ -516,7 +539,7 @@ function renderLista() {
 function renderResumo() {
   const base = SHOWS.filter(passaSemCat);
   const porCat = Object.keys(CATS).map(k => [k, base.filter(s => s.cat === k).length]).filter(([, n]) => n);
-  const teatros = new Set(base.map(s => s.teatro).filter(Boolean)).size;
+  const teatros = new Set(base.flatMap(s => S.dia ? s.sessoes.filter(x => x.d === S.dia).map(x => x.local.teatro) : s.locais.map(l => l.teatro)).filter(Boolean)).size;
   const quando = S.dia ? `${rotuloDia(S.dia)}${S.dia === HOJE ? ' (hoje)' : ''}` : 'Toda a programação';
   const titulo = quando.charAt(0).toUpperCase() + quando.slice(1);
   const n = base.length;
@@ -529,7 +552,7 @@ function renderResumo() {
 
 function renderTeatros() {
   const palavras = limpa(S.q).split(' ').filter(Boolean); // ignora acentos e pontuação
-  const ts = Object.values(TEATROS).filter(t => SHOWS.some(s => s.teatro === t.id))
+  const ts = Object.values(TEATROS).filter(t => SHOWS.some(s => noTeatro(s, t.id)))
     .filter(t => { const texto = limpa(`${t.nome} ${t.bairro} ${t.endereco} ${t.cidade}`); return palavras.every(w => texto.includes(w)); })
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   $('#resumo').textContent = ts.length === 1 ? '1 teatro ou espaço' : `${ts.length} teatros e espaços`;
@@ -538,7 +561,7 @@ function renderTeatros() {
     return;
   }
   $('#lista').innerHTML = `<div class="lista-teatros">${ts.map(t => {
-    const n = SHOWS.filter(s => s.teatro === t.id).length;
+    const n = SHOWS.filter(s => noTeatro(s, t.id)).length;
     return `<article class="teatro">
       <h3>${esc(t.nome)}</h3>
       <p>📍 ${esc(enderecoLinha(t))}</p>
@@ -667,14 +690,17 @@ function enderecoBox(t, showId = '') {
       <button class="btn" data-copiar="${esc(enderecoLinha(t))}">Copiar endereço</button>
     </div>`;
 }
-function abrirOnde(tid) {
-  const t = TEATROS[tid]; if (!t) return;
-  abrirDlg(`<div class="dlg-corpo"><h2 id="dlg-titulo">Como chegar</h2>${enderecoBox(t)}</div>`);
+function abrirOnde(ids) {
+  const ts = String(ids).split(',').map(x => TEATROS[x]).filter(Boolean); if (!ts.length) return;
+  abrirDlg(`<div class="dlg-corpo"><h2 id="dlg-titulo">Como chegar</h2>${ts.map(t => enderecoBox(t)).join('<br>')}</div>`);
 }
 function abrirDetalhe(id, secao, semEntrada) {
   const s = SHOWS.find(x => x.id === id); if (!s) return;
   track('ver_espetaculo', { espetaculo: id, local: secao ? 'videos' : '' });
-  const porDia = s.sessoes.map(x => `<div class="${x.d < HOJE ? 'passou' : ''}">${rotuloDia(x.d)} · <b>${horaFmt(x.h)}</b></div>`).join('');
+  const dias = lista => lista.map(x => `<div class="${x.d < HOJE ? 'passou' : ''}">${rotuloDia(x.d)} · <b>${horaFmt(x.h)}</b></div>`).join('') || '<div>Datas a confirmar</div>';
+  const varios = s.locais.length > 1;
+  const sessoesHtml = s.locais.map(l => `${varios ? `<p class="local-sessoes">📍 ${esc(nomeLocal(l))}</p>` : ''}<div class="sessoes-lista">${dias(l.sessoes)}</div>`).join('');
+  const ondeHtml = s.locais.filter(l => l.t).map(l => `<h3>Onde${l.sala ? ` · ${esc(l.sala)}` : ''}</h3>${enderecoBox(l.t, s.id)}`).join('');
   const vids = listaVideos(s).map(v => videoHtml(v, s.id));
   const extras = [s.instagram && `<a class="btn" href="https://www.instagram.com/${esc(s.instagram.replace(/^@/, ''))}/" target="_blank" rel="noopener">📷 ${esc(s.instagram)}</a>`,
     s.site && `<a class="btn" href="${esc(siteUrl(s.site))}" target="_blank" rel="noopener">🔗 ${esc(s.site.replace(/^https?:\/\//i, '').split(/[/?#]/)[0])}</a>`].filter(Boolean);
@@ -691,12 +717,12 @@ function abrirDetalhe(id, secao, semEntrada) {
       ${s.sinopse ? `<h3>Sinopse</h3><p>${esc(s.sinopse)}</p>` : ''}
       ${vids.length || extras.length ? `<h3 id="sec-videos">Vídeos e links</h3><div class="videos">${vids.join('')}</div>${extras.length ? `<div class="acoes">${extras.join('')}</div>` : ''}` : ''}
       ${s.ficha ? `<h3>Ficha técnica</h3>${fichaHtml(s.ficha)}` : ''}
-      <h3>Sessões</h3><div class="sessoes-lista">${porDia || '<div>Datas a confirmar</div>'}</div>
+      <h3>Sessões</h3>${sessoesHtml}
       <h3>Ingressos</h3>
       <div class="precos"><div><b>${precoTxt(s)}</b><span>${precoTxt(s) === 'Gratuito' ? 'Entrada' : 'Postos Sinparc, app e internet'}</span></div>
       ${s.preco_bilheteria ? `<div><b>${reais(s.preco_bilheteria)}</b><span>Inteira na bilheteria</span></div>` : ''}</div>
       <div class="acoes">${botaoComprar(s, 'btn primario', 'preco')}</div>
-      ${s.t ? `<h3>Onde${s.sala ? ` · ${esc(s.sala)}` : ''}</h3>${enderecoBox(s.t, s.id)}` : ''}
+      ${ondeHtml}
       <div class="acoes" style="margin-top:18px">${botaoComprar(s, 'btn primario', 'fim')}
         <a class="btn whats" href="${esc(linkWhats(s))}" target="_blank" rel="noopener" data-track="whatsapp" data-id="${esc(s.id)}" data-local="fim">${ICO_ZAP}Compartilhar no WhatsApp</a>
         <button class="btn" data-copiarlink="${esc(s.id)}">Copiar link</button></div>

@@ -148,6 +148,7 @@ dialog.antigo[open] { display: block; position: fixed; z-index: 50; top: 12px; l
 .fechar { position: sticky; top: 8px; float: right; margin: 8px 8px -44px 0; z-index: 3; width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(0,0,0,.75); color: #fff; font-size: 1.3rem; cursor: pointer; }
 .sessoes-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .sessoes-lista div { background: var(--panel-2); border: 1px solid var(--linha); border-radius: 8px; padding: 6px 10px; font-size: .9rem; }
+.local-sessoes { margin: 10px 0 6px; font-weight: 700; }
 .sessoes-lista .passou { opacity: .4; text-decoration: line-through; }
 .precos { display: flex; gap: 12px; flex-wrap: wrap; }
 .precos div { background: var(--panel-2); border-radius: 10px; padding: 10px 14px; flex: 1 1 160px; }
