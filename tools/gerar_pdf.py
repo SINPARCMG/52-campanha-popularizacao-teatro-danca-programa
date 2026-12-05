@@ -145,7 +145,17 @@ for r in ler_csv(os.path.join(RAIZ, 'data/espetaculos.csv')):
     r['id'] = r.get('id') or re.sub(r'[^a-z0-9]+', '-', norm(r['titulo'])).strip('-')
     r['cat'] = r['categoria'] if r.get('categoria') in CATS else 'teatro-adulto'
     r['t'] = TEATROS.get(r.get('teatro'))
-    r['sess'] = parse_sessoes(r.get('sessoes'))
+    # um espetáculo pode se apresentar em mais de um teatro (coluna outros_locais), como no app.js
+    locais = [{'t': r['t'], 'sala': r.get('sala') or '', 'sess': parse_sessoes(r.get('sessoes'))}]
+    for parte in (r.get('outros_locais') or '').split('||'):
+        if '=' in parte:
+            onde, quando = parte.split('=', 1)
+            tid, _, sala = onde.strip().partition('~')
+            locais.append({'t': TEATROS[tid.strip()], 'sala': sala.strip(), 'sess': parse_sessoes(quando)})
+    locais.sort(key=lambda l: l['sess'][:1] or [(dt.date.max, '')])
+    r['locais'] = locais
+    r['t'] = locais[0]['t']
+    r['sess'] = sorted(x for l in locais for x in l['sess'])
     SHOWS.append(r)
 SHOWS.sort(key=lambda s: (list(CATS).index(s['cat']), re.sub(r'[^a-z0-9]+', ' ', norm(s['titulo'])).strip()))
 sim = lambda v: str(v or '').strip().lower() in ('sim', 's', '1', 'x', 'true')
@@ -299,23 +309,24 @@ def pagina_show(i, s, prev, nxt):
     if gratis and not s.get('link_ingresso') and not esg:
         comprar = '<span class="btn c">ENTRADA GRATUITA</span>'
     msg = (f"Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭\nVamos juntos? Acho que você vai gostar!\n\n*{s['titulo'].upper()}*\n"
-           + (f"📍 {t['nome']}\n" if t else '') + f"\n{SITE}e/{s['id']}.html")
+           + ''.join(f"📍 {l['t']['nome']}\n" for l in s['locais'] if l['t']) + f"\n{SITE}e/{s['id']}.html")
     whats = f'<a class="btn w" href="https://wa.me/?text={urllib.parse.quote(msg)}">Compartilhar</a>'
 
-    # sessões
-    sess = s['sess']
-    # a página tem altura automática: mostra todas as sessões
-    chips = ''.join(f'<span class="chip">{rotulo_curto(d)} · <b>{hfmt(h)}</b></span>' for d, h in sess)
-    if not sess:
-        chips = '<span class="chip">Datas a confirmar</span>'
+    # onde e quando: um bloco para cada teatro (a página tem altura automática: mostra todas as sessões)
+    def chips_de(lista):
+        return ''.join(f'<span class="chip">{rotulo_curto(d)} · <b>{hfmt(h)}</b></span>' for d, h in lista) or '<span class="chip">Datas a confirmar</span>'
 
-    local = ''
-    if t:
-        sala = f' <span style="font-weight:400;color:#cbb6dc">· {e(s["sala"])}</span>' if s.get('sala') else ''
-        local = (f'<div class="sec"><div class="lab">Onde</div><div class="local">📍 {e(t["nome"])}{sala}</div>'
-                 f'<div class="end">{e(endereco_linha(t))}</div>'
-                 f'<div class="row"><a class="btn z p" href="{e(waze(t))}">Abrir no Waze</a>'
-                 f'<a class="btn p" href="{e(maps(t))}">Google Maps</a></div></div>')
+    def onde_de(l):
+        lt = l['t']
+        if not lt:
+            return ''
+        sala = f' <span style="font-weight:400;color:#cbb6dc">· {e(l["sala"])}</span>' if l['sala'] else ''
+        return (f'<div class="sec"><div class="lab">Onde</div><div class="local">📍 {e(lt["nome"])}{sala}</div>'
+                f'<div class="end">{e(endereco_linha(lt))}</div>'
+                f'<div class="row"><a class="btn z p" href="{e(waze(lt))}">Abrir no Waze</a>'
+                f'<a class="btn p" href="{e(maps(lt))}">Google Maps</a></div></div>')
+
+    blocos = ''.join(f'{onde_de(l)}<div class="sec"><div class="lab">Sessões</div><div class="row">{chips_de(l["sess"])}</div></div>' for l in s['locais'])
 
     # links / vídeos
     vids = videos(s)
@@ -346,8 +357,7 @@ def pagina_show(i, s, prev, nxt):
         f'{topo(nome)}{img}'
         f'<div class="corpo">{f'<div class="selos">{selos}</div>' if selos else ''}<h1 class="cond" style="font-size:{66 if len(s["titulo"]) < 36 else 52}px">{e(s["titulo"])}</h1>'
         f'<div class="meta">{e(meta)}{" · " if meta and prod else ""}{e(prod)}</div>'
-        f'<div class="btns">{comprar}{whats}</div>{local}'
-        f'<div class="sec"><div class="lab">Sessões</div><div class="row">{chips}</div></div>'
+        f'<div class="btns">{comprar}{whats}</div>{blocos}'
         f'<div class="sec preco"><b class="cond">{e(preco)}</b><span>{"Postos Sinparc, app e internet" if not gratis else ""}'
         f'{" · bilheteria " + e(bil) if bil else ""}</span></div>'
         f'{corpo_sin}<div class="sec row">{botao_ficha}</div>{links_html}</div>{rodape(prev, nxt, s["cat"])}',
@@ -388,7 +398,7 @@ por_cat = {c: [s for s in SHOWS if s['cat'] == c] for c in CATS}
 # convite do programa inteiro: o mesmo texto de msgPrograma() no app.js
 periodo = (f"{ini.day}{'' if ini.month == fim.month else ' de ' + MESES_LONGOS[ini.month - 1]} a {fim.day} de {MESES_LONGOS[fim.month - 1]} de {fim.year}")
 CONVITE = '\n'.join([
-    f"🎭 *{CFG['edicao']} {CFG['titulo']}*", '✨ *Venha viver esse encontro!*', f'📍 BH · {periodo}', '',
+    f"🎭 *{CFG['edicao']} {CFG['titulo']}*", f'📍 BH · {periodo}', '',
     f"*{len(SHOWS)} espetáculos*: {len(por_cat['teatro-adulto'])} adultos, {len(por_cat['teatro-infantil'])} infantis e {len(por_cat['danca'])} de dança.",
     f"🎟 *{reais(CFG.get('precoPadrao', ''))}* nos Postos Sinparc, app e internet.", '',
     '👉 Eu acho que você vai gostar, e a gente bem que podia ir juntos em algum desses espetáculos!', SITE, '',
@@ -417,7 +427,7 @@ for c, (nome, cor) in CATS.items():
         t = s['t']
         prox = f'{rotulo_curto(s["sess"][0][0])} · {hfmt(s["sess"][0][1])}' if s['sess'] else ''
         itens.append(f'<a class="item" style="--c:{cor}" href="#show-{e(s["id"])}"><b class="cond">{e(s["titulo"])}</b>'
-                     f'<small>{e(t["nome"] if t else "")}{" · " if t and prox else ""}{e(prox)}{" · +" + str(len(s["sess"]) - 1) + " sessões" if len(s["sess"]) > 1 else ""}</small></a>')
+                     f'<small>{e(" e ".join(l["t"]["nome"] for l in s["locais"] if l["t"]))}{" · " if t and prox else ""}{e(prox)}{" · +" + str(len(s["sess"]) - 1) + " sessões" if len(s["sess"]) > 1 else ""}</small></a>')
     pags += paginas_lista(nome, f'{len(lista)} espetáculos', itens, cor, f'cat-{c}')
     for s in lista:
         i = ordem.index(s)
@@ -440,7 +450,7 @@ pags.append(pagina(
 
 # teatros
 tcards = []
-for t in sorted((t for t in TEATROS.values() if any(s['t'] is t for s in SHOWS)), key=lambda x: norm(x['nome'])):
+for t in sorted((t for t in TEATROS.values() if any(l['t'] is t for s in SHOWS for l in s['locais'])), key=lambda x: norm(x['nome'])):
     extra = ' · '.join(x for x in [f"{t['lugares']} lugares" if t.get('lugares') else '', t.get('acessibilidade', '')] if x)
     tcards.append(f'<div class="t-card"><h4 class="cond">{e(t["nome"])}</h4><p>📍 {e(endereco_linha(t))}<br>{e(extra)}</p>'
                   f'<div class="row"><a class="btn z p" href="{e(waze(t))}">Abrir no Waze</a><a class="btn p" href="{e(maps(t))}">Google Maps</a></div></div>')
@@ -457,7 +467,7 @@ pags += [f for f in FICHAS if f]
 
 # contracapa
 pags.append(pagina(
-    f'<div class="hero" style="padding-top:260px"><img src="{LOGO}"></div><div class="cap" style="text-align:center"><p style="font-size:38px;color:#f8f0ff">Venha viver esse encontro!</p>'
+    f'<div class="hero" style="padding-top:260px"><img src="{LOGO}"></div><div class="cap" style="text-align:center">'
     f'<a class="btn c" style="display:flex;margin:40px 0" href="{e(SITE)}">Ver a programação atualizada no site</a>'
     f'<a class="btn w" style="display:flex;margin:-16px 0 40px" href="{e(ZAP_PROGRAMA)}">Compartilhar o programa no WhatsApp</a>'
     f'<div class="lab" style="margin-top:10px">Realização</div><img src="{SINPARC}" style="width:420px;margin:6px auto 34px;display:block">'

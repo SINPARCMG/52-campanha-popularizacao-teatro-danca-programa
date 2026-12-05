@@ -26,7 +26,7 @@ saida = os.path.join(RAIZ, 'e'); os.makedirs(os.path.join(saida, 'img'), exist_o
 
 
 # foto trocada ganha número novo, para o WhatsApp não mostrar a antiga
-VERSAO = {i: 3 for i in ('tangos-e-boleros', 'desempregados-uma-comedia-que-da-trabalho', 'dona-doida', 'a-alma-boa-de-setsuan', 'cinderela')}
+VERSAO = {i: 3 for i in ('tangos-e-boleros', 'desempregados-uma-comedia-que-da-trabalho', 'dona-doida', 'a-alma-boa-de-setsuan', 'cinderela', 'a-mulher-de-preto', 'acredite-um-espirito-baixou-em-mim', 'rirvotril-porque-rir-e-melhor-que-remedio', 'velorio-a-brasileira')}
 
 
 def imagem(s):
@@ -51,10 +51,13 @@ def imagem(s):
 
 
 for s in shows:
-    t = teatros.get(s['teatro'], {})
-    sess = sorted(re.findall(r'(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})', s['sessoes']))
+    # todos os teatros do espetáculo (coluna teatro + outros_locais), do primeiro a estrear
+    locais = [(s['teatro'], s['sessoes'])] + [(p.split('=', 1)[0].split('~')[0].strip(), p.split('=', 1)[1]) for p in (s.get('outros_locais') or '').split('||') if '=' in p]
+    locais.sort(key=lambda l: min(re.findall(r'\d{4}-\d{2}-\d{2}', l[1]) or ['9']))
+    nomes = ' e '.join(teatros[i]['nome'] for i, _ in locais if i in teatros)
+    sess = sorted(re.findall(r'(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})', ' '.join(x for _, x in locais)))
     datas = ' · '.join(f"{DIA[dt.date.fromisoformat(d).weekday()]} {d[8:]}/{d[5:7]} às {h.replace(':00', 'h').replace(':', 'h')}" for d, h in sess[:3])
-    desc = ' · '.join(x for x in [t.get('nome', ''), datas, f"Ingresso a R$ {s['preco'] or CFG.get('precoPadrao', '')},00 nos Postos Sinparc, app e internet"] if x)
+    desc = ' · '.join(x for x in [nomes, datas, f"Ingresso a R$ {s['preco'] or CFG.get('precoPadrao', '')},00 nos Postos Sinparc, app e internet"] if x)
     destino = f"../?origem=compartilhar#show={s['id']}"
     titulo = f"{s['titulo'].upper()} | {CFG.get('edicao', '')} Campanha de Popularização Teatro & Dança"
     img, larg, alt = imagem(s)
