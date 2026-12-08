@@ -56,7 +56,9 @@ for s in shows:
     locais.sort(key=lambda l: min(re.findall(r'\d{4}-\d{2}-\d{2}', l[1]) or ['9']))
     nomes = ' e '.join(teatros[i]['nome'] for i, _ in locais if i in teatros)
     sess = sorted(re.findall(r'(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})', ' '.join(x for _, x in locais)))
-    datas = ' · '.join(f"{DIA[dt.date.fromisoformat(d).weekday()]} {d[8:]}/{d[5:7]} às {h.replace(':00', 'h').replace(':', 'h')}" for d, h in sess[:3])
+    datas = ' · '.join(f"{DIA[dt.date.fromisoformat(d).weekday()]} {d[8:]}/{d[5:7]} às {h.replace(':00', 'h').replace(':', 'h')}" for d, h in sess)
+    if len(sess) > 3:  # a prévia do WhatsApp corta textos longos: resume o período (a mensagem leva todas as datas)
+        datas = f"{len(sess)} sessões de {sess[0][0][8:]}/{sess[0][0][5:7]} a {sess[-1][0][8:]}/{sess[-1][0][5:7]}"
     desc = ' · '.join(x for x in [nomes, datas, f"Ingresso a R$ {s['preco'] or CFG.get('precoPadrao', '')},00 nos Postos Sinparc, app e internet"] if x)
     destino = f"../?origem=compartilhar#show={s['id']}"
     titulo = f"{s['titulo'].upper()} | {CFG.get('edicao', '')} Campanha de Popularização Teatro & Dança"

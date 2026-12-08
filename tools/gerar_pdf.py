@@ -309,7 +309,8 @@ def pagina_show(i, s, prev, nxt):
     if gratis and not s.get('link_ingresso') and not esg:
         comprar = '<span class="btn c">ENTRADA GRATUITA</span>'
     msg = (f"Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭\nVamos juntos? Acho que você vai gostar!\n\n*{s['titulo'].upper()}*\n"
-           + ''.join(f"📍 {l['t']['nome']}\n" for l in s['locais'] if l['t']) + f"\n{SITE}e/{s['id']}.html")
+           + ''.join(f"📍 {l['t']['nome']}{' (' + l['sala'] + ')' if l['sala'] else ''}\n" + ''.join(f"📅 {rotulo_curto(d)} às {hfmt(h)}\n" for d, h in l['sess'])
+                     for l in s['locais'] if l['t']) + f"\n{SITE}e/{s['id']}.html")
     whats = f'<a class="btn w" href="https://wa.me/?text={urllib.parse.quote(msg)}">Compartilhar</a>'
 
     # onde e quando: um bloco para cada teatro (a página tem altura automática: mostra todas as sessões)
