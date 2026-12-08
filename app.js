@@ -353,8 +353,9 @@ function linkShow(s) { return new URL(`e/${encodeURIComponent(s.id)}.html`, loca
 function msgWhats(s) {
   const fim = encerrado(s); // encerrado: sem convite, sem datas passadas e sem preço
   const ref = refData();
-  const datasDe = lista => lista.filter(x => x.d >= ref).slice(0, 3).map(x => `${rotuloCurto(x.d)} às ${horaFmt(x.h)}`).join(' · ');
-  const onde = s.locais.filter(l => l.t).flatMap(l => { const d = datasDe(l.sessoes); return [`📍 ${nomeLocal(l)}`, d ? `📅 ${d}` : '']; });
+  // vão TODAS as datas que ainda não passaram, uma por linha
+  const datasDe = lista => lista.filter(x => x.d >= ref).map(x => `📅 ${rotuloCurto(x.d)} às ${horaFmt(x.h)}`);
+  const onde = s.locais.filter(l => l.t).flatMap(l => [`📍 ${nomeLocal(l)}`, ...datasDe(l.sessoes)]);
   return [
     'Olha o espetáculo que eu vi na Campanha de Popularização Teatro & Dança! 🎭',
     fim ? '' : 'Vamos juntos? Acho que você vai gostar!',
